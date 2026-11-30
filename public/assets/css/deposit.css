@@ -332,6 +332,14 @@
     line-height: 1.6;
 }
 
+.deposit-unavailable-reasons {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    color: #ffb4b4;
+    font-size: 12px;
+    line-height: 1.55;
+}
+
 .deposit-submit,
 .deposit-secondary-button {
     display: inline-flex;

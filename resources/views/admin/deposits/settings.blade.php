@@ -19,13 +19,15 @@
             <form class="admin-form" id="deposit-settings-form" method="POST" action="{{ route('admin.deposit-settings.update') }}" enctype="multipart/form-data">
                 @csrf @method('PUT')
                 <label for="network_name">Network</label>
-                <select class="portal-input" id="network_name" name="network_name">
-                    <option value="TRC20" @selected(old('network_name', $settings?->network_name ?? 'TRC20') === 'TRC20')>TRC20</option>
+                <input type="hidden" name="network_name" value="TRC20">
+                <input type="hidden" name="blockchain" value="TRON Network">
+                <select class="portal-input" id="network_name" disabled>
+                    <option value="TRC20" selected>TRC20</option>
                 </select>
                 @error('network_name')<span class="admin-field-error">{{ $message }}</span>@enderror
 
                 <label for="blockchain_display">Blockchain</label>
-                <input class="portal-input" id="blockchain_display" value="TRC20 mainnet" readonly>
+                <input class="portal-input" id="blockchain_display" value="TRON Network" readonly>
 
                 <label for="token_contract_address">USDT token contract address</label>
                 <input class="portal-input" id="token_contract_address" name="token_contract_address" value="{{ old('token_contract_address', $settings?->token_contract_address) }}" maxlength="128" spellcheck="false" autocomplete="off">
@@ -70,7 +72,7 @@
                         <label class="deposit-remove-qr"><input type="checkbox" name="remove_qr" value="1"> Remove current QR image</label>
                     </div>
                 @elseif ($settings?->qr_path)
-                    <div class="admin-inline-notice"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><p>The saved QR image is missing or outside the managed QR directory. Upload a replacement to restore customer payments.</p></div>
+                    <div class="admin-inline-notice"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><p>The saved QR image is missing or outside the managed QR directory. Upload a replacement if you want customers to see a payment QR.</p></div>
                 @endif
                 <label><input type="hidden" name="is_enabled" value="0"><input type="checkbox" name="is_enabled" value="1" @checked((bool) old('is_enabled', $settings?->is_enabled))> Enable TRC20 deposits</label>
                 @error('is_enabled')<span class="admin-field-error">{{ $message }}</span>@enderror
@@ -103,10 +105,12 @@
                 <div><dt>Last updated by</dt><dd>{{ $settings?->updatedBy?->name ?? 'Not updated' }}</dd></div>
                 @if ($settings?->updated_at)<div><dt>Last updated</dt><dd>{{ $settings->updated_at->format('M j, Y · H:i') }}</dd></div>@endif
             </dl>
-            @unless ($qrImageAvailable && $logoImageAvailable && filled($settings?->token_contract_address) && filled($settings?->receiving_wallet_address) && filled($settings?->recipient_name) && filled($settings?->instructions) && $settings?->minimum_amount > 0 && $settings?->is_enabled)
-                <div class="admin-inline-notice"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><p>Deposits are {{ $settings?->is_enabled ? 'marked enabled but configuration is incomplete' : 'disabled' }}. To enable, enter a token contract, receiving wallet, positive minimum, recipient, instructions, logo, and QR image.</p></div>
-            @endunless
-            <div class="admin-inline-notice"><i class="bi bi-lock" aria-hidden="true"></i><p>Images are stored privately. Never enter or upload wallet private keys or seed phrases. Transaction IDs are claims only; administrators must independently verify TRC20 payments before approval.</p></div>
+            @if ($settings?->is_enabled && ! filled($settings?->receiving_wallet_address))
+                <div class="admin-inline-notice"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><p>Deposits are enabled, but customers cannot submit until a receiving wallet address is saved. Logo and QR images are optional.</p></div>
+            @elseif (! $settings?->is_enabled)
+                <div class="admin-inline-notice"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><p>Deposits are disabled. Enable TRC20 deposits to show the customer deposit form.</p></div>
+            @endif
+            <div class="admin-inline-notice"><i class="bi bi-lock" aria-hidden="true"></i><p>Images are stored privately and are optional. Never enter or upload wallet private keys or seed phrases. Transaction IDs are claims only; administrators must independently verify TRC20 payments before approval.</p></div>
         </aside>
     </div>
 
@@ -130,7 +134,7 @@
 
             form.addEventListener('submit', () => {
                 if (removeQr.checked) {
-                    form.dataset.confirm = 'Remove the active payment QR? Customer deposit submissions will remain unavailable until a replacement QR is uploaded.';
+                    form.dataset.confirm = 'Remove the active payment QR? The deposit form will stay available; customers will simply not see a QR image until a replacement is uploaded.';
                     form.dataset.confirmTitle = 'Remove payment QR?';
                     form.dataset.confirmButton = 'Remove QR';
                 } else {

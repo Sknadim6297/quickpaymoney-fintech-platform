@@ -360,40 +360,25 @@ class DepositManagementTest extends TestCase
             ->assertDontSee('BEP20_USDT_CONTRACT_ADDRESS');
     }
 
-    public function test_trc20_settings_cannot_be_enabled_with_incomplete_payment_details(): void
+    public function test_trc20_settings_can_be_enabled_without_logo_qr_or_payment_completeness(): void
     {
         Storage::fake('local');
         $this->actingAs($this->admin(), 'admin')->withSession(['admin_2fa_verified' => true])
             ->from(route('admin.deposit-settings.edit'))
             ->put(route('admin.deposit-settings.update'), [
-                'token_contract_address' => '0x'.str_repeat('a', 40),
+                'token_contract_address' => 'any-contract',
                 'is_enabled' => '1',
             ])
             ->assertRedirect(route('admin.deposit-settings.edit'))
-            ->assertSessionHasErrors([
-                'receiving_wallet_address',
-                'recipient_name',
-                'instructions',
-                'qr_image',
-                'logo_image',
-            ]);
-        $this->assertDatabaseMissing('deposit_settings', ['id' => 1]);
+            ->assertSessionHas('status', 'Deposit settings updated.')
+            ->assertSessionDoesntHaveErrors();
 
-        $this->actingAs($this->admin(), 'admin')->withSession(['admin_2fa_verified' => true])
-            ->from(route('admin.deposit-settings.edit'))
-            ->put(route('admin.deposit-settings.update'), [
-                'token_contract_address' => '0x'.str_repeat('a', 40),
-                'receiving_wallet_address' => '0x'.str_repeat('b', 40),
-                'recipient_name' => 'Quick PayMoney',
-                'instructions' => 'Valid instructions.',
-                'minimum_amount' => '0',
-                'is_enabled' => '1',
-                'logo_image' => UploadedFile::fake()->image('network.png'),
-                'qr_image' => UploadedFile::fake()->image('payment.png'),
-            ])
-            ->assertRedirect(route('admin.deposit-settings.edit'))
-            ->assertSessionHasErrors('minimum_amount');
-        $this->assertDatabaseMissing('deposit_settings', ['id' => 1]);
+        $settings = DepositSettings::query()->findOrFail(1);
+        $this->assertTrue($settings->is_enabled);
+        $this->assertTrue($settings->depositsAreEnabled());
+        $this->assertFalse($settings->canAcceptSafeDeposits());
+        $this->assertNull($settings->logo_path);
+        $this->assertNull($settings->qr_path);
     }
 
     public function test_trc20_settings_save_when_the_server_contract_configuration_is_invalid(): void
@@ -515,11 +500,13 @@ class DepositManagementTest extends TestCase
             'token_contract_address' => '0x'.str_repeat('a', 40),
             'receiving_wallet_address' => '',
             'is_enabled' => true,
-        ])->assertUnprocessable()
-            ->assertJsonValidationErrors(['receiving_wallet_address', 'recipient_name', 'instructions', 'qr_image', 'logo_image']);
+        ])->assertRedirect()
+            ->assertSessionHas('status', 'Deposit settings updated.');
 
-        $this->assertFalse(DepositSettings::query()->findOrFail(1)->is_enabled);
-        $this->assertSame('not-a-wallet', DepositSettings::query()->findOrFail(1)->receiving_wallet_address);
+        $enabled = DepositSettings::query()->findOrFail(1);
+        $this->assertTrue($enabled->is_enabled);
+        $this->assertSame('', (string) $enabled->receiving_wallet_address);
+        $this->assertFalse($enabled->canAcceptSafeDeposits());
     }
 
     public function test_qr_upload_failure_does_not_save_settings_or_expose_storage_details(): void
@@ -587,7 +574,7 @@ class DepositManagementTest extends TestCase
             ->get(route('admin.deposit-settings.edit'))
             ->assertOk()
             ->assertSee('TRC20')
-            ->assertDontSee('TRON Network')
+            ->assertSee('TRON Network')
             ->assertSee('Deposit Status')
             ->assertDontSee('Contract Verification')
             ->assertDontSee('BEP20_USDT_CONTRACT_ADDRESS');
@@ -698,25 +685,29 @@ class DepositManagementTest extends TestCase
         Storage::disk('local')->assertExists('deposits/proofs/keep.png');
     }
 
-    public function test_missing_qr_file_shows_saved_details_but_disables_customer_submission(): void
+    public function test_missing_qr_file_does_not_hide_enabled_deposit_form(): void
     {
         Storage::fake('local');
         $customer = User::factory()->create(['balance' => '12.00000000']);
         $settings = DepositSettings::create([
             'id' => 1,
             'qr_path' => 'deposits/qr/missing.png',
+            'receiving_wallet_address' => 'TReceivingWalletAddress123',
             'recipient_name' => 'Saved recipient',
             'instructions' => 'Saved payment instructions.',
+            'is_enabled' => true,
+            'network_name' => 'TRC20',
+            'blockchain' => 'TRON Network',
+            'minimum_amount' => '1.00000000',
         ]);
 
         $this->actingAs($customer, 'web')
             ->get(route('deposit.create'))
             ->assertOk()
-            ->assertDontSee('Payment instructions')
-            ->assertDontSee('Saved recipient')
-            ->assertDontSee('Saved payment instructions.')
-            ->assertSee('TRC20 deposits are not available right now.')
-            ->assertDontSee('Continue')
+            ->assertSee('Continue')
+            ->assertSee('TRC20')
+            ->assertSee('TRON Network')
+            ->assertDontSee('TRC20 deposits are not available right now.')
             ->assertDontSee(route('deposit.payment-qr'));
 
         $this->from(route('deposit.create'))
@@ -724,9 +715,9 @@ class DepositManagementTest extends TestCase
                 'submission_key' => '35647b60-f6c2-4c67-9f50-2559066cf629',
                 'amount' => '25.00',
             ])
-            ->assertRedirect(route('deposit.create'))
-            ->assertSessionHasErrors('payment');
-        $this->assertSame(0, Deposit::query()->count());
+            ->assertRedirect();
+        $this->assertSame(1, Deposit::query()->count());
+        $this->assertNull(Deposit::query()->first()->qr_snapshot_path);
 
         $this->get(route('deposit.payment-qr'))->assertNotFound();
 
@@ -989,9 +980,9 @@ class DepositManagementTest extends TestCase
             ->get(route('deposit.create'))
             ->assertOk()
             ->assertSee('TRC20')
+            ->assertSee('TRON Network')
             ->assertDontSee('Payment instructions')
-            ->assertDontSee('Send using TRC20 only.')
-            ->assertDontSee('TRON Network');
+            ->assertDontSee('Send using TRC20 only.');
 
         Storage::disk('local')->delete($settings->logo_path);
         Storage::disk('local')->delete($settings->qr_path);
@@ -1006,9 +997,10 @@ class DepositManagementTest extends TestCase
             ->assertOk()
             ->assertSee($deposit->receiving_wallet_address)
             ->assertSee('Quick PayMoney')
+            ->assertSee('TRC20')
+            ->assertSee('TRON Network')
             ->assertDontSee('Payment Instructions')
             ->assertDontSee('Send using TRC20 only.')
-            ->assertDontSee('TRON Network')
             ->assertDontSee('A changed recipient')
             ->assertDontSee('New instructions should not replace the saved snapshot.');
         $this->assertSame('Send using TRON Network only.', $deposit->fresh()->instructions_snapshot);
@@ -1105,7 +1097,7 @@ class DepositManagementTest extends TestCase
         $this->assertSame(0, BalanceLedgerEntry::query()->where('user_id', $customer->id)->count());
     }
 
-    public function test_exchange_page_marks_deposit_unavailable_only_when_payment_setup_is_incomplete(): void
+    public function test_exchange_page_marks_deposit_unavailable_only_when_deposits_are_disabled(): void
     {
         Storage::fake('local');
 
@@ -1113,10 +1105,15 @@ class DepositManagementTest extends TestCase
             ->assertOk()
             ->assertSee('aria-disabled="true"', false);
 
-        $this->configureQr();
+        $settings = $this->configureQr();
         $this->get(route('exchange'))
             ->assertOk()
             ->assertDontSee('aria-disabled="true"', false);
+
+        $settings->update(['is_enabled' => false]);
+        $this->get(route('exchange'))
+            ->assertOk()
+            ->assertSee('aria-disabled="true"', false);
     }
 
     public function test_trc20_admin_approval_requires_admin_login(): void

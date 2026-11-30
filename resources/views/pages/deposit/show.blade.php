@@ -40,7 +40,7 @@
                         @else
                             <span class="deposit-choice-logo deposit-choice-fallback" aria-hidden="true"><i class="bi bi-diagram-3"></i></span>
                         @endif
-                        <span class="deposit-summary-network-copy"><small>Network</small><strong>{{ $deposit->network_name ?? ($deposit->blockchain === 'TRON Network' ? 'TRC20' : ($deposit->blockchain === 'BNB Smart Chain' ? 'BEP20' : 'Legacy deposit')) }}</strong></span>
+                        <span class="deposit-summary-network-copy"><small>Network</small><strong>TRC20</strong><small>TRON Network</small></span>
                     </article>
                 </div>
 
@@ -108,7 +108,7 @@
                     </aside>
                     <aside class="deposit-info-card deposit-warning-card">
                         <h2><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> TRC20 Network Warning</h2>
-                        <p>Use TRC20 USDT only. A transaction ID is a payment claim, not proof; an administrator must independently verify it during manual review before approval.</p>
+                        <p>Use TRC20 USDT on the TRON Network only. A transaction ID is a payment claim, not proof; an administrator must independently verify it during manual review before approval.</p>
                     </aside>
                 </div>
 

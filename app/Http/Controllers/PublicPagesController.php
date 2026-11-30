@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\DepositSettings;
 use App\Models\ExchangeRate;
 use App\Support\DemoPlatformActivity;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class PublicPagesController extends Controller
@@ -41,12 +40,7 @@ class PublicPagesController extends Controller
 
     private function depositAvailable(): bool
     {
-        $settings = DepositSettings::query()->find(1);
-        $qrPath = $settings?->qr_path;
-        $qrImageAvailable = DepositSettings::isManagedQrPath($qrPath)
-            && Storage::disk('local')->exists($qrPath);
-
-        return $settings?->hasActivePaymentSettings($qrImageAvailable) ?? false;
+        return DepositSettings::query()->find(1)?->depositsAreEnabled() ?? false;
     }
 
     private function activeRatePlans()

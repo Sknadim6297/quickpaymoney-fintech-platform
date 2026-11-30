@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\DepositSettings;
-use App\Support\Decimal;
 use App\Support\DepositSettingsPersistence;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -14,7 +13,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -66,63 +64,10 @@ class AdminDepositSettingsController extends Controller
         ]);
 
         $settings = DepositSettings::query()->find(1);
-        $contractAddress = $request->exists('token_contract_address')
-            ? ($validated['token_contract_address'] ?? null)
-            : $settings?->token_contract_address;
         $requestedEnable = $request->exists('is_enabled')
             ? (bool) $validated['is_enabled']
             : (bool) $settings?->is_enabled;
         $enabled = $requestedEnable;
-        $receivingAddress = $request->exists('receiving_wallet_address')
-            ? ($validated['receiving_wallet_address'] ?? null)
-            : $settings?->receiving_wallet_address;
-
-        if ($enabled) {
-            $instructions = $request->exists('instructions')
-                ? $validated['instructions']
-                : $settings?->instructions;
-            $recipientName = $request->exists('recipient_name')
-                ? $validated['recipient_name']
-                : $settings?->recipient_name;
-            $minimumAmount = $request->exists('minimum_amount')
-                ? $validated['minimum_amount']
-                : (string) ($settings?->minimum_amount ?? '0.00000000');
-            $hasQr = $request->hasFile('qr_image')
-                || (! $request->boolean('remove_qr')
-                    && DepositSettings::isManagedQrPath($settings?->qr_path)
-                    && Storage::disk('local')->exists($settings->qr_path));
-            $hasLogo = $request->hasFile('logo_image')
-                || (! $request->boolean('remove_logo')
-                    && DepositSettings::isManagedLogoPath($settings?->logo_path)
-                    && Storage::disk('local')->exists($settings->logo_path));
-            $errors = [];
-
-            if (! is_string($contractAddress) || trim($contractAddress) === '') {
-                $errors['token_contract_address'] = 'Enter a USDT token contract address before enabling deposits.';
-            }
-            if (! is_string($receivingAddress) || trim($receivingAddress) === '') {
-                $errors['receiving_wallet_address'] = 'Enter a receiving wallet address before enabling deposits.';
-            }
-            if (! is_string($recipientName) || trim($recipientName) === '') {
-                $errors['recipient_name'] = 'A payment recipient name is required before deposits can be enabled.';
-            }
-            if (! is_string($instructions) || trim($instructions) === '') {
-                $errors['instructions'] = 'Deposit instructions are required before deposits can be enabled.';
-            }
-            if (! is_string($minimumAmount) || Decimal::compare($minimumAmount, '0', 8) <= 0) {
-                $errors['minimum_amount'] = 'The minimum deposit must be greater than zero before deposits can be enabled.';
-            }
-            if (! $hasQr) {
-                $errors['qr_image'] = 'Upload a deposit QR image before enabling deposits.';
-            }
-            if (! $hasLogo) {
-                $errors['logo_image'] = 'Upload a network logo before enabling deposits.';
-            }
-
-            if ($errors !== []) {
-                throw ValidationException::withMessages($errors);
-            }
-        }
 
         if ($request->boolean('remove_logo') && $request->hasFile('logo_image')) {
             return back()->withInput()->withErrors([
@@ -188,12 +133,8 @@ class AdminDepositSettingsController extends Controller
                     'instructions' => $request->exists('instructions')
                         ? $validated['instructions']
                         : $settings->instructions,
-                    'network_name' => $request->exists('network_name')
-                        ? $validated['network_name']
-                        : ($settings->network_name ?? 'TRC20'),
-                    'blockchain' => $request->exists('blockchain')
-                        ? $validated['blockchain']
-                        : ($settings->blockchain ?? 'TRON Network'),
+                    'network_name' => 'TRC20',
+                    'blockchain' => 'TRON Network',
                     'token_contract_address' => $request->exists('token_contract_address')
                         ? $validated['token_contract_address']
                         : $settings->token_contract_address,

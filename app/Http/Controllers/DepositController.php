@@ -31,7 +31,9 @@ class DepositController extends Controller
         $qrImageAvailable = DepositSettings::isManagedQrPath($qrPath) && Storage::disk('local')->exists($qrPath);
         $logoImageAvailable = DepositSettings::isManagedLogoPath($settings?->logo_path)
             && Storage::disk('local')->exists($settings->logo_path);
-        $paymentSettingsAvailable = $settings?->hasActiveTrc20Settings($logoImageAvailable, $qrImageAvailable) ?? false;
+        $depositsEnabled = $settings?->depositsAreEnabled() ?? false;
+        $canAcceptSafeDeposits = $settings?->canAcceptSafeDeposits() ?? false;
+        $unsafeDepositReasons = $settings?->unsafeDepositReasons() ?? ['Deposit settings have not been configured yet.'];
         $submissionKey = $request->session()->get('deposit_submission_key');
         if (! is_string($submissionKey) || ! Str::isUuid($submissionKey)) {
             $submissionKey = (string) Str::uuid();
@@ -42,7 +44,9 @@ class DepositController extends Controller
             'settings' => $settings,
             'qrImageAvailable' => $qrImageAvailable,
             'logoImageAvailable' => $logoImageAvailable,
-            'paymentSettingsAvailable' => $paymentSettingsAvailable,
+            'depositsEnabled' => $depositsEnabled,
+            'canAcceptSafeDeposits' => $canAcceptSafeDeposits,
+            'unsafeDepositReasons' => $unsafeDepositReasons,
             'submissionKey' => $submissionKey,
             'availableBalance' => (string) $user->balance,
         ]);
@@ -72,15 +76,23 @@ class DepositController extends Controller
         }
 
         $settings = DepositSettings::query()->find(1);
-        if (! $this->activeDepositSettings($settings)) {
+        if (! $settings?->depositsAreEnabled()) {
             return back()->withInput()->withErrors([
-                'payment' => 'TRC20 deposit settings are currently unavailable or disabled. Please try again later.',
+                'payment' => 'TRC20 deposits are currently disabled. Please try again later.',
             ]);
         }
 
-        if (Decimal::compare($amount, (string) $settings->minimum_amount, 8) < 0) {
+        if (! $settings->canAcceptSafeDeposits()) {
+            return back()->withInput()->withErrors([
+                'payment' => 'Deposit payment details are incomplete. A receiving wallet address is required before you can submit.',
+            ]);
+        }
+
+        $minimumAmount = (string) ($settings->minimum_amount ?? '0.00000000');
+        if (Decimal::compare($minimumAmount, '0', 8) > 0
+            && Decimal::compare($amount, $minimumAmount, 8) < 0) {
             throw ValidationException::withMessages([
-                'amount' => 'The minimum deposit is '.Money::formatUsdt((string) $settings->minimum_amount).' USDT.',
+                'amount' => 'The minimum deposit is '.Money::formatUsdt($minimumAmount).' USDT.',
             ]);
         }
 
@@ -88,22 +100,35 @@ class DepositController extends Controller
         try {
             $deposit = DB::transaction(function () use ($request, $user, $validated, $amount, &$snapshotPaths): Deposit {
                 $settings = DepositSettings::query()->lockForUpdate()->find(1);
-                if (! $this->activeDepositSettings($settings)) {
+                if (! $settings?->depositsAreEnabled()) {
                     throw ValidationException::withMessages([
-                        'payment' => 'TRC20 deposit settings are currently unavailable or disabled. Please try again later.',
+                        'payment' => 'TRC20 deposits are currently disabled. Please try again later.',
                     ]);
                 }
 
-                if (Decimal::compare($amount, (string) $settings->minimum_amount, 8) < 0) {
+                if (! $settings->canAcceptSafeDeposits()) {
                     throw ValidationException::withMessages([
-                        'amount' => 'The minimum deposit is '.Money::formatUsdt((string) $settings->minimum_amount).' USDT.',
+                        'payment' => 'Deposit payment details are incomplete. A receiving wallet address is required before you can submit.',
                     ]);
                 }
 
-                $logoSnapshot = $this->snapshotImage($settings->logo_path, 'logo');
-                $snapshotPaths[] = $logoSnapshot;
-                $qrSnapshot = $this->snapshotImage($settings->qr_path, 'qr');
-                $snapshotPaths[] = $qrSnapshot;
+                $minimumAmount = (string) ($settings->minimum_amount ?? '0.00000000');
+                if (Decimal::compare($minimumAmount, '0', 8) > 0
+                    && Decimal::compare($amount, $minimumAmount, 8) < 0) {
+                    throw ValidationException::withMessages([
+                        'amount' => 'The minimum deposit is '.Money::formatUsdt($minimumAmount).' USDT.',
+                    ]);
+                }
+
+                $logoSnapshot = $this->optionalSnapshotImage($settings->logo_path, 'logo');
+                if ($logoSnapshot) {
+                    $snapshotPaths[] = $logoSnapshot;
+                }
+                $qrSnapshot = $this->optionalSnapshotImage($settings->qr_path, 'qr');
+                if ($qrSnapshot) {
+                    $snapshotPaths[] = $qrSnapshot;
+                }
+
                 $deposit = Deposit::create([
                     'deposit_id' => Deposit::temporaryId(),
                     'user_id' => $user->id,
@@ -112,15 +137,15 @@ class DepositController extends Controller
                     'transaction_reference' => null,
                     'status' => 'pending',
                     'submitted_at' => now(),
-                    'network_name' => $settings->network_name,
-                    'blockchain' => $settings->blockchain,
+                    'network_name' => 'TRC20',
+                    'blockchain' => 'TRON Network',
                     'token_symbol' => 'USDT',
                     'token_contract_address' => $settings->token_contract_address,
                     'receiving_wallet_address' => $settings->receiving_wallet_address,
                     'recipient_name_snapshot' => $settings->recipient_name,
                     'network_logo_path' => $logoSnapshot,
                     'qr_snapshot_path' => $qrSnapshot,
-                    'minimum_amount_snapshot' => $settings->minimum_amount,
+                    'minimum_amount_snapshot' => $settings->minimum_amount ?? '0.00000000',
                     'instructions_snapshot' => $settings->instructions,
                 ]);
                 $deposit->forceFill([
@@ -247,9 +272,13 @@ class DepositController extends Controller
     {
         abort_unless($request->user('web')?->role === 'user', 403);
         $settings = DepositSettings::query()->find(1);
-        abort_unless($this->activeDepositSettings($settings), 404);
+        $logoPath = $settings?->logo_path;
+        abort_unless(
+            DepositSettings::isManagedLogoPath($logoPath) && Storage::disk('local')->exists($logoPath),
+            404
+        );
 
-        return Storage::disk('local')->response($settings->logo_path, null, [
+        return Storage::disk('local')->response($logoPath, null, [
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
@@ -272,9 +301,13 @@ class DepositController extends Controller
         abort_unless($request->user('web')?->role === 'user', 403);
 
         $settings = DepositSettings::query()->find(1);
-        abort_unless($this->activeDepositSettings($settings), 404);
+        $qrPath = $settings?->qr_path;
+        abort_unless(
+            DepositSettings::isManagedQrPath($qrPath) && Storage::disk('local')->exists($qrPath),
+            404
+        );
 
-        return Storage::disk('local')->response($settings->qr_path, null, [
+        return Storage::disk('local')->response($qrPath, null, [
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
@@ -297,32 +330,18 @@ class DepositController extends Controller
             ->with('status', 'Your deposit request is ready. Send USDT only on TRC20, then submit the transaction ID for manual review.');
     }
 
-    private function activeDepositSettings(?DepositSettings $settings): bool
-    {
-        if (! $settings) {
-            return false;
-        }
-
-        $logoPath = $settings->logo_path;
-        $qrPath = $settings->qr_path;
-        $logoAvailable = DepositSettings::isManagedLogoPath($logoPath) && Storage::disk('local')->exists($logoPath);
-        $qrAvailable = DepositSettings::isManagedQrPath($qrPath) && Storage::disk('local')->exists($qrPath);
-
-        return $settings->hasActiveTrc20Settings($logoAvailable, $qrAvailable);
-    }
-
-    private function snapshotImage(?string $path, string $kind): string
+    private function optionalSnapshotImage(?string $path, string $kind): ?string
     {
         $managed = $kind === 'logo'
             ? DepositSettings::isManagedLogoPath($path)
             : DepositSettings::isManagedQrPath($path);
         if (! $managed || ! Storage::disk('local')->exists($path)) {
-            throw new RuntimeException('A configured deposit image is unavailable.');
+            return null;
         }
 
         $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
         if (! in_array($extension, ['png', 'jpg', 'jpeg', 'webp'], true)) {
-            throw new RuntimeException('A configured deposit image has an unsupported file type.');
+            return null;
         }
 
         $snapshotPath = 'deposits/snapshots/'.Str::uuid().'-'.$kind.'.'.$extension;
@@ -364,5 +383,4 @@ class DepositController extends Controller
 
         return $sqlState === '23000' || $driverCode === 19;
     }
-
 }

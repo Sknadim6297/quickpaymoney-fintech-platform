@@ -45,27 +45,46 @@
                         @else
                             <span class="deposit-choice-logo deposit-choice-fallback" aria-hidden="true"><i class="bi bi-diagram-3"></i></span>
                         @endif
-                        <span class="deposit-network-choice-copy"><strong>TRC20</strong><small>USDT network</small></span>
+                        <span class="deposit-network-choice-copy"><strong>TRC20</strong><small>USDT on TRON Network</small></span>
                         <i class="bi bi-check-circle-fill deposit-network-selected" aria-label="Selected network"></i>
                     </div>
                 </div>
 
-                @if ($paymentSettingsAvailable)
-                    <form class="deposit-first-form" method="POST" action="{{ route('deposit.store') }}" data-deposit-submit>
+                @if ($depositsEnabled)
+                    @unless ($canAcceptSafeDeposits)
+                        <div class="deposit-notice" role="alert">
+                            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                            <div>
+                                <p>Deposits are enabled, but payment details are incomplete. Submission is blocked until a receiving wallet is configured.</p>
+                                @if (! empty($unsafeDepositReasons))
+                                    <ul class="deposit-unavailable-reasons">
+                                        @foreach ($unsafeDepositReasons as $reason)
+                                            <li>{{ $reason }}</li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+                            </div>
+                        </div>
+                    @endunless
+
+                    <form class="deposit-first-form" method="POST" action="{{ route('deposit.store') }}" data-deposit-submit @unless ($canAcceptSafeDeposits) aria-disabled="true" @endunless>
                         @csrf
                         <input type="hidden" name="submission_key" value="{{ old('submission_key', $submissionKey) }}">
                         <label class="deposit-section-label" for="amount">DEPOSIT AMOUNT</label>
                         <div class="deposit-amount-control">
-                            <input id="amount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" value="{{ old('amount') }}" maxlength="21" aria-describedby="deposit-minimum-help @if ($errors->has('amount')) deposit-amount-error @endif" required>
+                            <input id="amount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" value="{{ old('amount') }}" maxlength="21" aria-describedby="deposit-minimum-help @if ($errors->has('amount')) deposit-amount-error @endif" @disabled(! $canAcceptSafeDeposits) @required($canAcceptSafeDeposits)>
                             <span>USDT</span>
                         </div>
-                        <small class="deposit-field-hint" id="deposit-minimum-help">Minimum deposit: {{ \App\Support\Money::formatUsdt((string) $settings->minimum_amount) }} USDT · Up to 8 decimal places</small>
+                        <small class="deposit-field-hint" id="deposit-minimum-help">Minimum deposit: {{ \App\Support\Money::formatUsdt((string) ($settings->minimum_amount ?? '0.00000000')) }} USDT · Up to 8 decimal places</small>
                         @error('amount')<span class="deposit-field-error" id="deposit-amount-error">{{ $message }}</span>@enderror
-                        <div class="deposit-network-warning"><i class="bi bi-shield-exclamation" aria-hidden="true"></i><p>Only send TRC20 USDT. Funds sent using another network or token may be permanently lost.</p></div>
-                        <button class="deposit-gradient-button" type="submit"><span data-submit-label>Continue</span><i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+                        <div class="deposit-network-warning"><i class="bi bi-shield-exclamation" aria-hidden="true"></i><p>Only send TRC20 USDT on the TRON Network. Funds sent using another network or token may be permanently lost.</p></div>
+                        <button class="deposit-gradient-button" type="submit" @disabled(! $canAcceptSafeDeposits)><span data-submit-label>Continue</span><i class="bi bi-arrow-right" aria-hidden="true"></i></button>
                     </form>
                 @else
-                    <div class="deposit-notice" role="status"><i class="bi bi-exclamation-circle" aria-hidden="true"></i><p>TRC20 deposits are not available right now. Please contact support or try again later.</p></div>
+                    <div class="deposit-notice" role="status">
+                        <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+                        <p>TRC20 deposits are not available right now. Please contact support or try again later.</p>
+                    </div>
                 @endif
 
                 <a class="deposit-first-history-link" href="{{ route('wallet.deposits') }}"><i class="bi bi-clock-history" aria-hidden="true"></i> Deposit History</a>
@@ -78,8 +97,12 @@
 @section('scripts')
     <script>
         document.querySelectorAll('[data-deposit-submit]').forEach((form) => {
-            form.addEventListener('submit', () => {
+            form.addEventListener('submit', (event) => {
                 const button = form.querySelector('button[type="submit"]');
+                if (button?.disabled) {
+                    event.preventDefault();
+                    return;
+                }
                 if (button) {
                     button.disabled = true;
                     button.setAttribute('aria-busy', 'true');

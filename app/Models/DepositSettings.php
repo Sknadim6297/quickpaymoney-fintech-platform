@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Support\Decimal;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -47,25 +46,43 @@ class DepositSettings extends Model
         return is_string($path) && preg_match('~\Adeposits/logos/[A-Za-z0-9._-]+\z~D', $path) === 1;
     }
 
-    public function hasActivePaymentSettings(bool $qrImageAvailable): bool
+    public function hasActivePaymentSettings(bool $qrImageAvailable = false): bool
     {
-        return $qrImageAvailable
-            && filled($this->recipient_name)
-            && filled($this->instructions);
+        return $this->depositsAreEnabled();
     }
 
-    public function hasActiveTrc20Settings(bool $logoImageAvailable, bool $qrImageAvailable): bool
+    public function depositsAreEnabled(): bool
     {
-        return $this->is_enabled
-            && $this->network_name === 'TRC20'
-            && $this->blockchain === 'TRON Network'
-            && filled($this->token_contract_address)
-            && filled($this->receiving_wallet_address)
-            && filled($this->recipient_name)
-            && filled($this->instructions)
-            && Decimal::compare((string) $this->minimum_amount, '0', 8) > 0
-            && $logoImageAvailable
-            && $qrImageAvailable;
+        return (bool) $this->is_enabled;
+    }
+
+    public function hasActiveTrc20Settings(bool $logoImageAvailable = false, bool $qrImageAvailable = false): bool
+    {
+        return $this->depositsAreEnabled();
+    }
+
+    public function canAcceptSafeDeposits(): bool
+    {
+        return $this->depositsAreEnabled()
+            && filled($this->receiving_wallet_address);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function unsafeDepositReasons(): array
+    {
+        if (! $this->depositsAreEnabled()) {
+            return ['Deposits are disabled in admin deposit settings.'];
+        }
+
+        $reasons = [];
+
+        if (! filled($this->receiving_wallet_address)) {
+            $reasons[] = 'Receiving wallet address is missing.';
+        }
+
+        return $reasons;
     }
 
     public function updatedBy(): BelongsTo
