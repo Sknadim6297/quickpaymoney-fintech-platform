@@ -54,18 +54,13 @@ class DepositSettings extends Model
             && filled($this->instructions);
     }
 
-    public function hasActiveBep20Settings(bool $logoImageAvailable, bool $qrImageAvailable): bool
+    public function hasActiveTrc20Settings(bool $logoImageAvailable, bool $qrImageAvailable): bool
     {
-        $trustedContractAddress = config('services.bep20.usdt_contract_address');
-
         return $this->is_enabled
-            && $this->network_name === 'BEP20'
-            && $this->blockchain === 'BNB Smart Chain'
-            && is_string($trustedContractAddress)
-            && preg_match('/\A0x[a-fA-F0-9]{40}\z/', trim($trustedContractAddress)) === 1
-            && is_string($this->token_contract_address)
-            && hash_equals(strtolower(trim($trustedContractAddress)), strtolower($this->token_contract_address))
-            && preg_match('/\A0x[a-fA-F0-9]{40}\z/', (string) $this->receiving_wallet_address) === 1
+            && $this->network_name === 'TRC20'
+            && $this->blockchain === 'TRON Network'
+            && filled($this->token_contract_address)
+            && filled($this->receiving_wallet_address)
             && filled($this->recipient_name)
             && filled($this->instructions)
             && Decimal::compare((string) $this->minimum_amount, '0', 8) > 0

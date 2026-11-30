@@ -10,9 +10,11 @@ use App\Support\DemoPlatformActivity;
 use App\Support\Totp;
 use Database\Seeders\AdminSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -240,10 +242,13 @@ class AuthenticationAndPortalTest extends TestCase
             ->assertSee('Bank Details')
             ->assertSee('Exchange History')
             ->assertSee('Sell requests and their current status')
-            ->assertSee('Referrals History')
+            ->assertSee('Deposit History')
+            ->assertSee('Withdrawal History')
+            ->assertSee('Referral Commissions')
+            ->assertSee('Referrals')
+            ->assertDontSee('Referrals History')
             ->assertSee('Reset Password')
             ->assertSee('Not Added')
-            ->assertDontSee('Deposit History')
             ->assertDontSee('98765.43210000');
         $this->actingAs($user, 'web')->get(route('exchange'))
             ->assertOk()
@@ -802,6 +807,76 @@ class AuthenticationAndPortalTest extends TestCase
                 'email' => $admin->email,
                 'password' => 'password',
             ])->assertRedirect(route('admin.dashboard'));
+    }
+
+    public function test_forgot_password_sends_reset_link_for_registered_customer_email(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'member@example.test']);
+
+        $this->from(route('password.request'))
+            ->post(route('password.email'), ['email' => 'MEMBER@example.test'])
+            ->assertRedirect(route('password.request'))
+            ->assertSessionHas(
+                'status',
+                'Success! A password reset link has been sent to your registered email address.'
+            )
+            ->assertSessionMissing('show_register_link')
+            ->assertSessionDoesntHaveErrors();
+
+        Notification::assertSentTo($user, ResetPassword::class);
+        $this->assertDatabaseHas('password_reset_tokens', ['email' => 'member@example.test']);
+
+        $this->get(route('password.request'))
+            ->assertOk()
+            ->assertSee('Success! A password reset link has been sent to your registered email address.')
+            ->assertDontSee('If an account matches that address, a password reset link has been sent.');
+    }
+
+    public function test_forgot_password_rejects_unregistered_email_without_sending_mail(): void
+    {
+        Notification::fake();
+
+        $this->from(route('password.request'))
+            ->post(route('password.email'), ['email' => 'missing@example.test'])
+            ->assertRedirect(route('password.request'))
+            ->assertSessionHasErrors([
+                'email' => 'This email address is not registered. Please register first.',
+            ])
+            ->assertSessionHas('show_register_link', true)
+            ->assertSessionMissing('status');
+
+        Notification::assertNothingSent();
+        $this->assertDatabaseMissing('password_reset_tokens', ['email' => 'missing@example.test']);
+
+        $this->get(route('password.request'))
+            ->assertOk()
+            ->assertSee('This email address is not registered. Please register first.')
+            ->assertSee('Register Now')
+            ->assertSee(route('register'))
+            ->assertDontSee('If an account matches that address, a password reset link has been sent.');
+    }
+
+    public function test_forgot_password_shows_error_when_reset_email_delivery_fails(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'mailfail@example.test']);
+
+        Password::shouldReceive('sendResetLink')
+            ->once()
+            ->with(['email' => 'mailfail@example.test'])
+            ->andThrow(new RuntimeException('SMTP unavailable'));
+
+        $this->from(route('password.request'))
+            ->post(route('password.email'), ['email' => 'mailfail@example.test'])
+            ->assertRedirect(route('password.request'))
+            ->assertSessionHasErrors([
+                'email' => 'We could not send a password reset link right now. Please try again later.',
+            ])
+            ->assertSessionMissing('status');
+
+        Notification::assertNothingSent();
+        $this->assertSame($user->email, $user->fresh()->email);
     }
 
     public function test_expired_password_reset_token_is_rejected(): void

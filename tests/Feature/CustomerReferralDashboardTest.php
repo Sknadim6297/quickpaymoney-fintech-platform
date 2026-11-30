@@ -187,7 +187,12 @@ class CustomerReferralDashboardTest extends TestCase
         $this->actingAs($owner, 'web')
             ->get(route('wallet'))
             ->assertOk()
-            ->assertSee('Referral Commission History')
+            ->assertSee(route('wallet.referral-commissions'))
+            ->assertDontSee('Ledger #'.$ownerCommission->ledger_entry_id);
+
+        $this->get(route('wallet.referral-commissions'))
+            ->assertOk()
+            ->assertSee('Referral Commissions')
             ->assertSee('Level 1')
             ->assertSee('₹1,500.00')
             ->assertSee('Ledger #'.$ownerCommission->ledger_entry_id)

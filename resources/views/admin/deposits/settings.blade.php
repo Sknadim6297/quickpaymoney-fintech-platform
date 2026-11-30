@@ -9,7 +9,7 @@
 
 @section('admin-content')
     <div class="admin-page-heading">
-        <div><span class="admin-eyebrow">PAYMENT CONFIGURATION</span><h1>Deposit settings</h1><p>Configure BEP20 deposit details and securely stored network images.</p></div>
+        <div><span class="admin-eyebrow">PAYMENT CONFIGURATION</span><h1>Deposit settings</h1><p>Configure TRC20 deposit details and securely stored network images.</p></div>
         <a class="admin-button admin-button-secondary" href="{{ route('admin.deposits.index') }}"><i class="bi bi-inbox" aria-hidden="true"></i> Deposit requests</a>
     </div>
 
@@ -20,21 +20,22 @@
                 @csrf @method('PUT')
                 <label for="network_name">Network</label>
                 <select class="portal-input" id="network_name" name="network_name">
-                    <option value="BEP20" @selected(old('network_name', $settings?->network_name ?? 'BEP20') === 'BEP20')>BEP20</option>
+                    <option value="TRC20" @selected(old('network_name', $settings?->network_name ?? 'TRC20') === 'TRC20')>TRC20</option>
                 </select>
                 @error('network_name')<span class="admin-field-error">{{ $message }}</span>@enderror
 
                 <label for="blockchain_display">Blockchain</label>
-                <input class="portal-input" id="blockchain_display" value="BEP20 mainnet" readonly>
+                <input class="portal-input" id="blockchain_display" value="TRC20 mainnet" readonly>
 
                 <label for="token_contract_address">USDT token contract address</label>
-                <input class="portal-input" id="token_contract_address" name="token_contract_address" value="{{ old('token_contract_address', $settings?->token_contract_address) }}" maxlength="42" spellcheck="false" autocomplete="off">
+                <input class="portal-input" id="token_contract_address" name="token_contract_address" value="{{ old('token_contract_address', $settings?->token_contract_address) }}" maxlength="128" spellcheck="false" autocomplete="off">
                 @error('token_contract_address')<span class="admin-field-error">{{ $message }}</span>@enderror
-                <p class="admin-field-hint">Enter the BEP20 USDT contract address.</p>
+                <p class="admin-field-hint">Enter the TRC20 USDT contract address used for customer deposits. Any address text is accepted.</p>
 
                 <label for="receiving_wallet_address">Receiving wallet address</label>
-                <input class="portal-input" id="receiving_wallet_address" name="receiving_wallet_address" value="{{ old('receiving_wallet_address', $settings?->receiving_wallet_address) }}" maxlength="42" spellcheck="false" autocomplete="off">
+                <input class="portal-input" id="receiving_wallet_address" name="receiving_wallet_address" value="{{ old('receiving_wallet_address', $settings?->receiving_wallet_address) }}" maxlength="128" spellcheck="false" autocomplete="off">
                 @error('receiving_wallet_address')<span class="admin-field-error">{{ $message }}</span>@enderror
+                <p class="admin-field-hint">Enter the receiving wallet that should collect TRC20 USDT. Any address text is accepted.</p>
 
                 <label for="recipient_name">Payment recipient name</label>
                 <input class="portal-input" id="recipient_name" name="recipient_name" value="{{ old('recipient_name', $settings?->recipient_name) }}" maxlength="120">
@@ -45,7 +46,7 @@
                 @error('minimum_amount')<span class="admin-field-error">{{ $message }}</span>@enderror
 
                 <label for="instructions">Payment instructions</label>
-                <textarea class="portal-input" id="instructions" name="instructions" rows="6" maxlength="5000" data-instructions-raw="{{ base64_encode((string) old('instructions', $settings?->instructions)) }}">{{ str_replace('BNB Smart Chain', 'BEP20', old('instructions', $settings?->instructions)) }}</textarea>
+                <textarea class="portal-input" id="instructions" name="instructions" rows="6" maxlength="5000" data-instructions-raw="{{ base64_encode((string) old('instructions', $settings?->instructions)) }}">{{ str_replace(['TRON Network', 'BNB Smart Chain'], ['TRC20', 'BEP20'], old('instructions', $settings?->instructions)) }}</textarea>
                 @error('instructions')<span class="admin-field-error">{{ $message }}</span>@enderror
 
                 <label for="logo_image">Network logo <span>(PNG, JPG, or WebP; up to 4 MB)</span></label>
@@ -53,7 +54,7 @@
                 @error('logo_image')<span class="admin-field-error">{{ $message }}</span>@enderror
                 @if ($logoImageAvailable)
                     <div class="deposit-admin-qr-preview">
-                        <img src="{{ route('admin.deposit-settings.logo') }}" alt="Current BEP20 network logo">
+                        <img src="{{ route('admin.deposit-settings.logo') }}" alt="Current TRC20 network logo">
                         <label class="deposit-remove-qr"><input type="checkbox" name="remove_logo" value="1"> Remove current network logo</label>
                     </div>
                 @elseif ($settings?->logo_path)
@@ -71,7 +72,7 @@
                 @elseif ($settings?->qr_path)
                     <div class="admin-inline-notice"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><p>The saved QR image is missing or outside the managed QR directory. Upload a replacement to restore customer payments.</p></div>
                 @endif
-                <label><input type="hidden" name="is_enabled" value="0"><input type="checkbox" name="is_enabled" value="1" @checked((bool) old('is_enabled', $settings?->is_enabled))> Enable BEP20 deposits</label>
+                <label><input type="hidden" name="is_enabled" value="0"><input type="checkbox" name="is_enabled" value="1" @checked((bool) old('is_enabled', $settings?->is_enabled))> Enable TRC20 deposits</label>
                 @error('is_enabled')<span class="admin-field-error">{{ $message }}</span>@enderror
                 @if (! $storageReady)
                     <div class="admin-inline-notice"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><p>Deposit settings cannot be saved because the database is missing required columns. Apply pending migrations with <code>php artisan migrate --force</code>, then reload this page.</p></div>
@@ -92,7 +93,7 @@
             <dl class="admin-detail-list">
                 <div><dt>QR code</dt><dd>{{ $qrImageAvailable ? 'Configured' : ($settings?->qr_path ? 'Unavailable' : 'Not configured') }}</dd></div>
                 <div><dt>Network logo</dt><dd>{{ $logoImageAvailable ? 'Configured' : ($settings?->logo_path ? 'Unavailable' : 'Not configured') }}</dd></div>
-                <div><dt>Network</dt><dd>{{ $settings?->network_name ?? 'BEP20' }}</dd></div>
+                <div><dt>Network</dt><dd>{{ $settings?->network_name ?? 'TRC20' }}</dd></div>
                 <div><dt>Token contract</dt><dd>{{ $settings?->token_contract_address ?: 'Not provided' }}</dd></div>
                 <div><dt>Receiving wallet</dt><dd>{{ $settings?->receiving_wallet_address ?: 'Not provided' }}</dd></div>
                 <div><dt>Minimum deposit</dt><dd>{{ $settings?->minimum_amount ?? '0.00000000' }} USDT</dd></div>
@@ -103,9 +104,9 @@
                 @if ($settings?->updated_at)<div><dt>Last updated</dt><dd>{{ $settings->updated_at->format('M j, Y · H:i') }}</dd></div>@endif
             </dl>
             @unless ($qrImageAvailable && $logoImageAvailable && filled($settings?->token_contract_address) && filled($settings?->receiving_wallet_address) && filled($settings?->recipient_name) && filled($settings?->instructions) && $settings?->minimum_amount > 0 && $settings?->is_enabled)
-                <div class="admin-inline-notice"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><p>Deposits are {{ $settings?->is_enabled ? 'marked enabled but configuration is incomplete' : 'disabled' }}. To enable, enter the token contract, receiving wallet, positive minimum, recipient, instructions, logo, and QR image.</p></div>
+                <div class="admin-inline-notice"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><p>Deposits are {{ $settings?->is_enabled ? 'marked enabled but configuration is incomplete' : 'disabled' }}. To enable, enter a token contract, receiving wallet, positive minimum, recipient, instructions, logo, and QR image.</p></div>
             @endunless
-            <div class="admin-inline-notice"><i class="bi bi-lock" aria-hidden="true"></i><p>Images are stored privately. Never enter or upload wallet private keys or seed phrases. This phase does not verify blockchain transactions or approve deposits automatically.</p></div>
+            <div class="admin-inline-notice"><i class="bi bi-lock" aria-hidden="true"></i><p>Images are stored privately. Never enter or upload wallet private keys or seed phrases. Transaction IDs are claims only; administrators must independently verify TRC20 payments before approval.</p></div>
         </aside>
     </div>
 

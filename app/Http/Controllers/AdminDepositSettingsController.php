@@ -53,10 +53,10 @@ class AdminDepositSettingsController extends Controller
         $validated = $request->validate([
             'recipient_name' => ['nullable', 'string', 'max:120'],
             'instructions' => ['nullable', 'string', 'max:5000'],
-            'network_name' => ['nullable', 'string', 'in:BEP20'],
-            'blockchain' => ['nullable', 'string', 'in:BNB Smart Chain'],
-            'token_contract_address' => ['sometimes', 'nullable', 'string', 'max:42'],
-            'receiving_wallet_address' => ['nullable', 'string', 'max:42'],
+            'network_name' => ['nullable', 'string', 'in:TRC20'],
+            'blockchain' => ['nullable', 'string', 'in:TRON Network'],
+            'token_contract_address' => ['sometimes', 'nullable', 'string', 'max:128'],
+            'receiving_wallet_address' => ['nullable', 'string', 'max:128'],
             'minimum_amount' => ['sometimes', 'required', 'string', 'regex:/\A(?:0|[1-9]\d{0,11})(?:\.\d{1,8})?\z/'],
             'is_enabled' => ['nullable', 'boolean'],
             'logo_image' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg,webp', 'max:4096'],
@@ -76,10 +76,6 @@ class AdminDepositSettingsController extends Controller
         $receivingAddress = $request->exists('receiving_wallet_address')
             ? ($validated['receiving_wallet_address'] ?? null)
             : $settings?->receiving_wallet_address;
-
-        if ($enabled && ! $this->tokenContractIsVerified($contractAddress)) {
-            $enabled = false;
-        }
 
         if ($enabled) {
             $instructions = $request->exists('instructions')
@@ -101,8 +97,11 @@ class AdminDepositSettingsController extends Controller
                     && Storage::disk('local')->exists($settings->logo_path));
             $errors = [];
 
-            if (! is_string($receivingAddress) || preg_match('/\A0x[a-fA-F0-9]{40}\z/', $receivingAddress) !== 1) {
-                $errors['receiving_wallet_address'] = 'Enter a valid BEP20 receiving wallet address before enabling deposits.';
+            if (! is_string($contractAddress) || trim($contractAddress) === '') {
+                $errors['token_contract_address'] = 'Enter a USDT token contract address before enabling deposits.';
+            }
+            if (! is_string($receivingAddress) || trim($receivingAddress) === '') {
+                $errors['receiving_wallet_address'] = 'Enter a receiving wallet address before enabling deposits.';
             }
             if (! is_string($recipientName) || trim($recipientName) === '') {
                 $errors['recipient_name'] = 'A payment recipient name is required before deposits can be enabled.';
@@ -191,10 +190,10 @@ class AdminDepositSettingsController extends Controller
                         : $settings->instructions,
                     'network_name' => $request->exists('network_name')
                         ? $validated['network_name']
-                        : ($settings->network_name ?? 'BEP20'),
+                        : ($settings->network_name ?? 'TRC20'),
                     'blockchain' => $request->exists('blockchain')
                         ? $validated['blockchain']
-                        : ($settings->blockchain ?? 'BNB Smart Chain'),
+                        : ($settings->blockchain ?? 'TRON Network'),
                     'token_contract_address' => $request->exists('token_contract_address')
                         ? $validated['token_contract_address']
                         : $settings->token_contract_address,
@@ -447,17 +446,6 @@ class AdminDepositSettingsController extends Controller
         if (! Storage::disk('local')->delete($path)) {
             throw new RuntimeException('The deposit image could not be removed.');
         }
-    }
-
-    private function tokenContractIsVerified(mixed $contractAddress): bool
-    {
-        $trustedContractAddress = config('services.bep20.usdt_contract_address');
-
-        return is_string($trustedContractAddress)
-            && preg_match('/\A0x[a-fA-F0-9]{40}\z/', trim($trustedContractAddress)) === 1
-            && is_string($contractAddress)
-            && preg_match('/\A0x[a-fA-F0-9]{40}\z/', $contractAddress) === 1
-            && hash_equals(strtolower(trim($trustedContractAddress)), strtolower($contractAddress));
     }
 
     private function normalizeAmount(string $amount): string

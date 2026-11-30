@@ -24,6 +24,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Throwable;
 
 class AuthController extends Controller
 {
@@ -132,9 +133,52 @@ class AuthController extends Controller
     public function sendResetLink(Request $request): RedirectResponse
     {
         $request->validate(['email' => ['required', 'email']]);
-        Password::sendResetLink(['email' => Str::lower($request->string('email')->toString())]);
+        $email = Str::lower($request->string('email')->toString());
 
-        return back()->with('status', 'If an account matches that address, a password reset link has been sent.');
+        $userExists = User::query()
+            ->where('email', $email)
+            ->where('role', 'user')
+            ->exists();
+
+        if (! $userExists) {
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors([
+                    'email' => 'This email address is not registered. Please register first.',
+                ])
+                ->with('show_register_link', true);
+        }
+
+        try {
+            $status = Password::sendResetLink(['email' => $email]);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors([
+                    'email' => 'We could not send a password reset link right now. Please try again later.',
+                ]);
+        }
+
+        if ($status === Password::RESET_LINK_SENT) {
+            return back()->with(
+                'status',
+                'Success! A password reset link has been sent to your registered email address.'
+            );
+        }
+
+        if ($status === Password::RESET_THROTTLED) {
+            return back()
+                ->withInput($request->only('email'))
+                ->withErrors(['email' => __($status)]);
+        }
+
+        return back()
+            ->withInput($request->only('email'))
+            ->withErrors([
+                'email' => 'We could not send a password reset link right now. Please try again later.',
+            ]);
     }
 
     public function showResetPassword(Request $request, string $token): View

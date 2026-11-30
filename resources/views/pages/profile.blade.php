@@ -79,8 +79,17 @@
                     } }}</span>
                     <i class="bi bi-chevron-right" aria-hidden="true"></i>
                 </a>
+                <a class="profile-menu-item" href="{{ route('wallet.deposits') }}">
+                    <span class="profile-menu-icon"><i class="bi bi-arrow-down-left-circle" aria-hidden="true"></i></span><span class="profile-menu-label">Deposit History<small>USDT deposits and transaction IDs</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </a>
+                <a class="profile-menu-item" href="{{ route('wallet.withdrawals.index') }}">
+                    <span class="profile-menu-icon"><i class="bi bi-arrow-up-right-circle" aria-hidden="true"></i></span><span class="profile-menu-label">Withdrawal History<small>INR withdrawal requests</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </a>
                 <a class="profile-menu-item" href="{{ route('profile.exchanges') }}">
                     <span class="profile-menu-icon"><i class="bi bi-arrow-left-right" aria-hidden="true"></i></span><span class="profile-menu-label">Exchange History<small>Sell requests and their current status</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </a>
+                <a class="profile-menu-item" href="{{ route('wallet.referral-commissions') }}">
+                    <span class="profile-menu-icon"><i class="bi bi-cash-coin" aria-hidden="true"></i></span><span class="profile-menu-label">Referral Commissions<small>INR credits from your referrals</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i>
                 </a>
                 <a class="profile-menu-item" href="#wallet-transaction-pin" data-wallet-pin-open data-wallet-pin-purpose="{{ $user->hasWalletTransactionPin() ? 'wallet_password_change' : 'wallet_password_set' }}">
                     <span class="profile-menu-icon"><i class="bi bi-shield-lock" aria-hidden="true"></i></span><span>Wallet Transaction PIN</span><span class="profile-bank-status" data-pin-status>{{ $user->hasWalletTransactionPin() ? 'Active' : 'Not Set' }}</span><i class="bi bi-chevron-right" aria-hidden="true"></i>
@@ -91,11 +100,8 @@
                 <a class="profile-menu-item" href="{{ route('profile.referrals') }}">
                     <span class="profile-menu-icon"><i class="bi bi-people" aria-hidden="true"></i></span><span>Referrals</span><i class="bi bi-chevron-right" aria-hidden="true"></i>
                 </a>
-                <a class="profile-menu-item" href="{{ route('profile.referrals.history') }}">
-                    <span class="profile-menu-icon"><i class="bi bi-clock-history" aria-hidden="true"></i></span><span>Referrals History</span><i class="bi bi-chevron-right" aria-hidden="true"></i>
-                </a>
                 <a class="profile-menu-item" href="{{ route('profile.password') }}">
-                    <span class="profile-menu-icon"><i class="bi bi-shield-lock" aria-hidden="true"></i></span><span>Reset Password</span><i class="bi bi-chevron-right" aria-hidden="true"></i>
+                    <span class="profile-menu-icon"><i class="bi bi-key" aria-hidden="true"></i></span><span>Reset Password</span><i class="bi bi-chevron-right" aria-hidden="true"></i>
                 </a>
             </nav>
         </main>

@@ -333,6 +333,49 @@ body {
 
 
 /* =====================================
+           AUTH ALERTS
+        ===================================== */
+
+.auth-alert {
+    margin: 0 0 18px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.45;
+    text-align: left;
+}
+
+.auth-alert p {
+    margin: 0;
+}
+
+.auth-alert-success {
+    color: #0f5132;
+    background: rgba(25, 135, 84, 0.18);
+    border: 1px solid rgba(25, 135, 84, 0.45);
+}
+
+.auth-alert-error {
+    color: #842029;
+    background: rgba(220, 53, 69, 0.16);
+    border: 1px solid rgba(220, 53, 69, 0.45);
+}
+
+.auth-alert-link {
+    display: inline-block;
+    margin-top: 10px;
+    color: #ffd000;
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.auth-alert-link:hover,
+.auth-alert-link:focus {
+    color: #ffe566;
+}
+
+/* =====================================
            MOBILE
         ===================================== */
 

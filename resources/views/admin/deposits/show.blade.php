@@ -41,7 +41,7 @@
                     <dt>Deposit amount</dt>
                     <dd>{{ \App\Support\Money::formatUsdt((string) $deposit->amount) }} USDT{{ $deposit->is_demo ? ' (DEMO)' : '' }}</dd>
                 </div>
-                <div><dt>Network</dt><dd>{{ $deposit->network_name ?? ($deposit->blockchain === 'BNB Smart Chain' ? 'BEP20' : 'Legacy deposit') }}</dd></div>
+                <div><dt>Network</dt><dd>{{ $deposit->network_name ?? ($deposit->blockchain === 'TRON Network' ? 'TRC20' : ($deposit->blockchain === 'BNB Smart Chain' ? 'BEP20' : 'Legacy deposit')) }}</dd></div>
                 <div><dt>Submitted Transaction ID</dt><dd class="admin-deposit-break">{{ $submittedTxId ?: 'Not submitted' }}</dd></div>
                 <div><dt>Deposit status</dt><dd><span class="portal-badge {{ $deposit->status }}"><span class="admin-badge-dot"></span>{{ ucfirst($deposit->status) }}</span></dd></div>
                 <div><dt>Deposit date</dt><dd><time datetime="{{ $deposit->submitted_at->toIso8601String() }}">{{ $deposit->submitted_at->timezone(config('app.timezone'))->format('M j, Y · H:i:s T') }}</time></dd></div>

@@ -41,11 +41,11 @@
                     <span class="deposit-section-label">SELECT NETWORK</span>
                     <div class="deposit-network-choice" aria-current="true">
                         @if ($logoImageAvailable)
-                            <img class="deposit-choice-logo" src="{{ route('deposit.network-logo') }}" alt="BEP20 network logo">
+                            <img class="deposit-choice-logo" src="{{ route('deposit.network-logo') }}" alt="TRC20 network logo">
                         @else
                             <span class="deposit-choice-logo deposit-choice-fallback" aria-hidden="true"><i class="bi bi-diagram-3"></i></span>
                         @endif
-                        <span class="deposit-network-choice-copy"><strong>BEP20</strong><small>USDT network</small></span>
+                        <span class="deposit-network-choice-copy"><strong>TRC20</strong><small>USDT network</small></span>
                         <i class="bi bi-check-circle-fill deposit-network-selected" aria-label="Selected network"></i>
                     </div>
                 </div>
@@ -61,14 +61,14 @@
                         </div>
                         <small class="deposit-field-hint" id="deposit-minimum-help">Minimum deposit: {{ \App\Support\Money::formatUsdt((string) $settings->minimum_amount) }} USDT · Up to 8 decimal places</small>
                         @error('amount')<span class="deposit-field-error" id="deposit-amount-error">{{ $message }}</span>@enderror
-                        <div class="deposit-network-warning"><i class="bi bi-shield-exclamation" aria-hidden="true"></i><p>Only send BEP20 USDT. Funds sent using another network or token may be permanently lost.</p></div>
+                        <div class="deposit-network-warning"><i class="bi bi-shield-exclamation" aria-hidden="true"></i><p>Only send TRC20 USDT. Funds sent using another network or token may be permanently lost.</p></div>
                         <button class="deposit-gradient-button" type="submit"><span data-submit-label>Continue</span><i class="bi bi-arrow-right" aria-hidden="true"></i></button>
                     </form>
                 @else
-                    <div class="deposit-notice" role="status"><i class="bi bi-exclamation-circle" aria-hidden="true"></i><p>BEP20 deposits are not available right now. Please contact support or try again later.</p></div>
+                    <div class="deposit-notice" role="status"><i class="bi bi-exclamation-circle" aria-hidden="true"></i><p>TRC20 deposits are not available right now. Please contact support or try again later.</p></div>
                 @endif
 
-                <a class="deposit-first-history-link" href="{{ route('wallet') }}#deposit-history"><i class="bi bi-clock-history" aria-hidden="true"></i> Deposit History</a>
+                <a class="deposit-first-history-link" href="{{ route('wallet.deposits') }}"><i class="bi bi-clock-history" aria-hidden="true"></i> Deposit History</a>
             </section>
         </main>
         @include('partials.bottom-nav', ['active' => 'wallet', 'variant' => 'standard'])

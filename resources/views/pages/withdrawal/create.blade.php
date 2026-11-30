@@ -101,7 +101,7 @@
                         </button>
                     </form>
                 @endif
-                <a class="wallet-details-link withdrawal-history-link" href="{{ route('wallet') }}#withdrawal-history">View Withdrawal History</a>
+                <a class="wallet-details-link withdrawal-history-link" href="{{ route('wallet.withdrawals.index') }}">View Withdrawal History</a>
             </section>
             <p class="portal-status" role="status" data-pin-success-message hidden></p>
         </main>

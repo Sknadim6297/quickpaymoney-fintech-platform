@@ -36,11 +36,11 @@
                     </article>
                     <article class="deposit-summary-card deposit-network-summary-card">
                         @if ($deposit->network_logo_path)
-                            <img src="{{ route('deposits.image', [$deposit, 'logo']) }}" alt="BEP20 network logo">
+                            <img src="{{ route('deposits.image', [$deposit, 'logo']) }}" alt="{{ $deposit->network_name ?? 'Network' }} logo">
                         @else
                             <span class="deposit-choice-logo deposit-choice-fallback" aria-hidden="true"><i class="bi bi-diagram-3"></i></span>
                         @endif
-                        <span class="deposit-summary-network-copy"><small>Network</small><strong>{{ $deposit->network_name ?? ($deposit->blockchain === 'BNB Smart Chain' ? 'BEP20' : 'Legacy deposit') }}</strong></span>
+                        <span class="deposit-summary-network-copy"><small>Network</small><strong>{{ $deposit->network_name ?? ($deposit->blockchain === 'TRON Network' ? 'TRC20' : ($deposit->blockchain === 'BNB Smart Chain' ? 'BEP20' : 'Legacy deposit')) }}</strong></span>
                     </article>
                 </div>
 
@@ -88,7 +88,7 @@
                             <div class="deposit-submitted-hash"><span class="deposit-detail-label">Submitted Transaction ID (TxID)</span><strong class="deposit-monospace">{{ $deposit->transaction_hash }}</strong></div>
                         @endif
 
-                        @if ($deposit->network_name === 'BEP20' && $deposit->status === 'pending' && ! $deposit->transaction_hash)
+                        @if (in_array($deposit->network_name, ['TRC20', 'BEP20'], true) && $deposit->status === 'pending' && ! $deposit->transaction_hash)
                             <form class="deposit-hash-form deposit-transaction-form" method="POST" action="{{ route('deposits.transaction-hash.store', $deposit) }}" data-deposit-submit>
                                 @csrf
                                 <input type="hidden" name="submission_key" value="{{ $deposit->submission_key }}">
@@ -107,8 +107,8 @@
                         <p>Send the exact requested USDT amount to the address shown above. Keep your Deposit ID and transaction details for reference.</p>
                     </aside>
                     <aside class="deposit-info-card deposit-warning-card">
-                        <h2><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> BEP20 Network Warning</h2>
-                        <p>Use BEP20 USDT only. A transaction hash is a payment claim, not proof; an administrator must independently verify it during manual review before approval.</p>
+                        <h2><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> TRC20 Network Warning</h2>
+                        <p>Use TRC20 USDT only. A transaction ID is a payment claim, not proof; an administrator must independently verify it during manual review before approval.</p>
                     </aside>
                 </div>
 
@@ -116,7 +116,7 @@
                     <p class="deposit-reviewed-at">Reviewed {{ $deposit->reviewed_at->timezone(config('app.timezone'))->format('M j, Y · H:i:s') }}@if ($deposit->rejection_reason) · {{ $deposit->rejection_reason }}@endif</p>
                 @endif
 
-                <a class="deposit-history-button" href="{{ route('wallet') }}#deposit-history"><i class="bi bi-clock-history" aria-hidden="true"></i> Back to Deposit History</a>
+                <a class="deposit-history-button" href="{{ route('wallet.deposits') }}"><i class="bi bi-clock-history" aria-hidden="true"></i> Back to Deposit History</a>
             </section>
         </main>
         @include('partials.bottom-nav', ['active' => 'wallet', 'variant' => 'standard'])

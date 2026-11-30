@@ -31,7 +31,7 @@ class DepositController extends Controller
         $qrImageAvailable = DepositSettings::isManagedQrPath($qrPath) && Storage::disk('local')->exists($qrPath);
         $logoImageAvailable = DepositSettings::isManagedLogoPath($settings?->logo_path)
             && Storage::disk('local')->exists($settings->logo_path);
-        $paymentSettingsAvailable = $settings?->hasActiveBep20Settings($logoImageAvailable, $qrImageAvailable) ?? false;
+        $paymentSettingsAvailable = $settings?->hasActiveTrc20Settings($logoImageAvailable, $qrImageAvailable) ?? false;
         $submissionKey = $request->session()->get('deposit_submission_key');
         if (! is_string($submissionKey) || ! Str::isUuid($submissionKey)) {
             $submissionKey = (string) Str::uuid();
@@ -74,7 +74,7 @@ class DepositController extends Controller
         $settings = DepositSettings::query()->find(1);
         if (! $this->activeDepositSettings($settings)) {
             return back()->withInput()->withErrors([
-                'payment' => 'BEP20 deposit settings are currently unavailable or disabled. Please try again later.',
+                'payment' => 'TRC20 deposit settings are currently unavailable or disabled. Please try again later.',
             ]);
         }
 
@@ -90,7 +90,7 @@ class DepositController extends Controller
                 $settings = DepositSettings::query()->lockForUpdate()->find(1);
                 if (! $this->activeDepositSettings($settings)) {
                     throw ValidationException::withMessages([
-                        'payment' => 'BEP20 deposit settings are currently unavailable or disabled. Please try again later.',
+                        'payment' => 'TRC20 deposit settings are currently unavailable or disabled. Please try again later.',
                     ]);
                 }
 
@@ -185,7 +185,7 @@ class DepositController extends Controller
         Gate::authorize('view', $deposit);
         $validated = $request->validate([
             'submission_key' => ['required', 'uuid'],
-            'transaction_hash' => ['required', 'string', 'max:66'],
+            'transaction_hash' => ['required', 'string', 'max:128'],
         ]);
         abort_unless(hash_equals((string) $deposit->submission_key, $validated['submission_key']), 422, 'This deposit submission token is invalid.');
         $hash = $validated['transaction_hash'];
@@ -294,7 +294,7 @@ class DepositController extends Controller
     private function submitted(Deposit $deposit): RedirectResponse
     {
         return redirect()->route('deposits.show', $deposit)
-            ->with('status', 'Your deposit request is ready. Send USDT only on BEP20, then submit the transaction ID for manual review.');
+            ->with('status', 'Your deposit request is ready. Send USDT only on TRC20, then submit the transaction ID for manual review.');
     }
 
     private function activeDepositSettings(?DepositSettings $settings): bool
@@ -308,7 +308,7 @@ class DepositController extends Controller
         $logoAvailable = DepositSettings::isManagedLogoPath($logoPath) && Storage::disk('local')->exists($logoPath);
         $qrAvailable = DepositSettings::isManagedQrPath($qrPath) && Storage::disk('local')->exists($qrPath);
 
-        return $settings->hasActiveBep20Settings($logoAvailable, $qrAvailable);
+        return $settings->hasActiveTrc20Settings($logoAvailable, $qrAvailable);
     }
 
     private function snapshotImage(?string $path, string $kind): string

@@ -157,7 +157,7 @@ class DemoDepositApprovalTest extends TestCase
             'amount' => $amount,
             'transaction_reference' => null,
             'transaction_hash' => $transactionId,
-            'network_name' => 'BEP20',
+            'network_name' => 'TRC20',
             'status' => 'pending',
             'submitted_at' => now(),
         ]);

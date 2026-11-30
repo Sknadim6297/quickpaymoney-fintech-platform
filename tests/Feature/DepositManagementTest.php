@@ -26,7 +26,7 @@ class DepositManagementTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_bep20_migration_adds_nullable_snapshots_and_preserves_existing_financial_data(): void
+    public function test_trc20_migration_adds_nullable_snapshots_and_preserves_existing_financial_data(): void
     {
         Storage::fake('local');
         $customer = User::factory()->create(['balance' => '21.34000000']);
@@ -70,22 +70,21 @@ class DepositManagementTest extends TestCase
         $this->assertSame(0, BalanceLedgerEntry::query()->count());
     }
 
-    public function test_admin_can_save_valid_bep20_settings_and_private_logo_and_qr_uploads(): void
+    public function test_admin_can_save_valid_trc20_settings_and_private_logo_and_qr_uploads(): void
     {
         Storage::fake('local');
-        config(['services.bep20.usdt_contract_address' => '0x'.str_repeat('a', 40)]);
         $admin = $this->admin();
 
         $this->actingAs($admin, 'admin')
             ->withSession(['admin_2fa_verified' => true])
             ->put(route('admin.deposit-settings.update'), [
-                'network_name' => 'BEP20',
-                'blockchain' => 'BNB Smart Chain',
+                'network_name' => 'TRC20',
+                'blockchain' => 'TRON Network',
                 'token_contract_address' => '0x'.str_repeat('a', 40),
                 'receiving_wallet_address' => '0x'.str_repeat('b', 40),
                 'recipient_name' => 'Quick PayMoney',
                 'minimum_amount' => '0.00000001',
-                'instructions' => 'Send only USDT using BNB Smart Chain.',
+                'instructions' => 'Send only USDT using TRON Network.',
                 'is_enabled' => '1',
                 'logo_image' => UploadedFile::fake()->image('network.png')->size(120),
                 'qr_image' => UploadedFile::fake()->image('deposit-qr.png')->size(120),
@@ -94,8 +93,8 @@ class DepositManagementTest extends TestCase
             ->assertSessionHas('status', 'Deposit settings updated.');
 
         $settings = DepositSettings::findOrFail(1);
-        $this->assertSame('BEP20', $settings->network_name);
-        $this->assertSame('BNB Smart Chain', $settings->blockchain);
+        $this->assertSame('TRC20', $settings->network_name);
+        $this->assertSame('TRON Network', $settings->blockchain);
         $this->assertSame('0x'.str_repeat('a', 40), $settings->token_contract_address);
         $this->assertSame('0x'.str_repeat('b', 40), $settings->receiving_wallet_address);
         $this->assertSame('0.00000001', $settings->minimum_amount);
@@ -118,13 +117,13 @@ class DepositManagementTest extends TestCase
                 ->withSession(['admin_2fa_verified' => true])
                 ->from(route('admin.deposit-settings.edit'))
                 ->put(route('admin.deposit-settings.update'), [
-                    'network_name' => 'BEP20',
-                    'blockchain' => 'BNB Smart Chain',
+                    'network_name' => 'TRC20',
+                    'blockchain' => 'TRON Network',
                     'token_contract_address' => '0x'.str_repeat('a', 40),
                     'receiving_wallet_address' => '0x'.str_repeat('b', 40),
                     'recipient_name' => 'Quick PayMoney',
                     'minimum_amount' => '5.25000000',
-                    'instructions' => 'Send only USDT using BNB Smart Chain.',
+                    'instructions' => 'Send only USDT using TRON Network.',
                     'is_enabled' => '0',
                 ]);
         } finally {
@@ -155,13 +154,13 @@ class DepositManagementTest extends TestCase
                 ->withSession(['admin_2fa_verified' => true])
                 ->from(route('admin.deposit-settings.edit'))
                 ->put(route('admin.deposit-settings.update'), [
-                    'network_name' => 'BEP20',
-                    'blockchain' => 'BNB Smart Chain',
+                    'network_name' => 'TRC20',
+                    'blockchain' => 'TRON Network',
                     'token_contract_address' => '0x'.str_repeat('a', 40),
                     'receiving_wallet_address' => '0x'.str_repeat('b', 40),
                     'recipient_name' => 'Quick PayMoney',
                     'minimum_amount' => '5.25000000',
-                    'instructions' => 'Send only USDT using BNB Smart Chain.',
+                    'instructions' => 'Send only USDT using TRON Network.',
                     'is_enabled' => '0',
                 ]);
         } finally {
@@ -186,11 +185,11 @@ class DepositManagementTest extends TestCase
             ->withSession(['admin_2fa_verified' => true])
             ->from(route('admin.deposit-settings.edit'))
             ->put(route('admin.deposit-settings.update'), [
-                'network_name' => 'BEP20',
-                'blockchain' => 'BNB Smart Chain',
+                'network_name' => 'TRC20',
+                'blockchain' => 'TRON Network',
                 'recipient_name' => 'Quick PayMoney',
                 'minimum_amount' => '5.00000000',
-                'instructions' => 'Send only USDT using BNB Smart Chain.',
+                'instructions' => 'Send only USDT using TRON Network.',
                 'is_enabled' => '0',
             ])
             ->assertRedirect(route('admin.deposit-settings.edit'))
@@ -199,22 +198,21 @@ class DepositManagementTest extends TestCase
         $this->assertDatabaseMissing('deposit_settings', ['id' => 1]);
     }
 
-    public function test_admin_enables_deposits_when_contract_matches_case_insensitively_and_status_is_visible(): void
+    public function test_admin_enables_deposits_with_any_contract_text_and_status_is_visible(): void
     {
         Storage::fake('local');
-        $trustedContract = '0x55d398326f99059fF775485246999027B3197955';
-        config(['services.bep20.usdt_contract_address' => $trustedContract]);
+        $contract = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
         $admin = $this->admin();
 
         $this->actingAs($admin, 'admin')->withSession(['admin_2fa_verified' => true])
             ->put(route('admin.deposit-settings.update'), [
-                'network_name' => 'BEP20',
-                'blockchain' => 'BNB Smart Chain',
-                'token_contract_address' => strtolower($trustedContract),
-                'receiving_wallet_address' => '0x'.str_repeat('b', 40),
+                'network_name' => 'TRC20',
+                'blockchain' => 'TRON Network',
+                'token_contract_address' => $contract,
+                'receiving_wallet_address' => 'TXYZreceivingWalletAddressForTests123',
                 'recipient_name' => 'Quick PayMoney',
                 'minimum_amount' => '5.00000000',
-                'instructions' => 'Send only USDT using BNB Smart Chain.',
+                'instructions' => 'Send only USDT using TRON Network.',
                 'is_enabled' => '1',
                 'logo_image' => UploadedFile::fake()->image('network.png'),
                 'qr_image' => UploadedFile::fake()->image('deposit-qr.png'),
@@ -229,9 +227,9 @@ class DepositManagementTest extends TestCase
             ->assertSee('Deposit Status')
             ->assertSee('Enabled')
             ->assertSee('Quick PayMoney')
-            ->assertSee('Send only USDT using BEP20.')
+            ->assertSee('Send only USDT using TRC20.')
             ->assertDontSee('BNB Smart Chain');
-        $this->assertSame('Send only USDT using BNB Smart Chain.', DepositSettings::findOrFail(1)->instructions);
+        $this->assertSame('Send only USDT using TRON Network.', DepositSettings::findOrFail(1)->instructions);
     }
 
     public function test_admin_can_remove_network_logo_and_qr_images_without_enabling_deposits(): void
@@ -262,7 +260,6 @@ class DepositManagementTest extends TestCase
     public function test_admin_deposit_settings_reject_invalid_addresses(): void
     {
         Storage::fake('local');
-        config(['services.bep20.usdt_contract_address' => '0x'.str_repeat('a', 40)]);
         $admin = $this->admin();
         $this->actingAs($admin, 'admin')->withSession(['admin_2fa_verified' => true]);
 
@@ -293,11 +290,9 @@ class DepositManagementTest extends TestCase
         $this->assertFalse(DepositSettings::query()->findOrFail(1)->is_enabled);
     }
 
-    public function test_arbitrary_receiving_wallet_text_saves_and_cannot_enable_live_deposits(): void
+    public function test_arbitrary_receiving_wallet_text_saves_and_can_enable_live_deposits(): void
     {
         Storage::fake('local');
-        $trustedContract = '0x'.str_repeat('a', 40);
-        config(['services.bep20.usdt_contract_address' => $trustedContract]);
         $this->actingAs($this->admin(), 'admin')->withSession(['admin_2fa_verified' => true]);
 
         $this->from(route('admin.deposit-settings.edit'))
@@ -306,7 +301,7 @@ class DepositManagementTest extends TestCase
                 'receiving_wallet_address' => 'treasury desk',
                 'recipient_name' => 'Quick PayMoney',
                 'minimum_amount' => '10.00000000',
-                'instructions' => 'Send USDT on BEP20.',
+                'instructions' => 'Send USDT on TRC20.',
                 'is_enabled' => '0',
             ])
             ->assertRedirect(route('admin.deposit-settings.edit'))
@@ -317,38 +312,23 @@ class DepositManagementTest extends TestCase
         $this->assertSame('treasury desk', $settings->receiving_wallet_address);
         $this->assertFalse($settings->is_enabled);
 
-        $this->from(route('admin.deposit-settings.edit'))
-            ->put(route('admin.deposit-settings.update'), [
-                'token_contract_address' => $trustedContract,
-                'receiving_wallet_address' => 'treasury desk',
-                'recipient_name' => 'Quick PayMoney',
-                'minimum_amount' => '10.00000000',
-                'instructions' => 'Send USDT on BEP20.',
-                'is_enabled' => '1',
-                'logo_image' => UploadedFile::fake()->image('network.png'),
-                'qr_image' => UploadedFile::fake()->image('payment.png'),
-            ])
-            ->assertRedirect(route('admin.deposit-settings.edit'))
-            ->assertSessionHasErrors('receiving_wallet_address');
-        $this->assertFalse(DepositSettings::query()->findOrFail(1)->is_enabled);
-        $this->assertSame('treasury desk', DepositSettings::query()->findOrFail(1)->receiving_wallet_address);
-
         $this->put(route('admin.deposit-settings.update'), [
-            'token_contract_address' => strtolower($trustedContract),
-            'receiving_wallet_address' => '0x'.str_repeat('b', 40),
+            'token_contract_address' => 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+            'receiving_wallet_address' => 'treasury desk',
             'recipient_name' => 'Quick PayMoney',
             'minimum_amount' => '10.00000000',
-            'instructions' => 'Send USDT on BEP20.',
+            'instructions' => 'Send USDT on TRC20.',
             'is_enabled' => '1',
             'logo_image' => UploadedFile::fake()->image('network.png'),
             'qr_image' => UploadedFile::fake()->image('payment.png'),
         ])->assertRedirect()
-            ->assertSessionHas('status', 'Deposit settings updated.');
+            ->assertSessionHas('status', 'Deposit settings updated.')
+            ->assertSessionDoesntHaveErrors('receiving_wallet_address');
 
         $enabled = DepositSettings::query()->findOrFail(1);
         $this->assertTrue($enabled->is_enabled);
-        $this->assertSame('0x'.str_repeat('b', 40), $enabled->receiving_wallet_address);
-        $this->assertTrue($enabled->hasActiveBep20Settings(
+        $this->assertSame('treasury desk', $enabled->receiving_wallet_address);
+        $this->assertTrue($enabled->hasActiveTrc20Settings(
             Storage::disk('local')->exists($enabled->logo_path),
             Storage::disk('local')->exists($enabled->qr_path),
         ));
@@ -357,7 +337,6 @@ class DepositManagementTest extends TestCase
     public function test_token_contract_saves_without_matching_the_server_configuration(): void
     {
         Storage::fake('local');
-        config(['services.bep20.usdt_contract_address' => null]);
         $contract = '0x0000000000000000000000000000000000000001';
         $this->actingAs($this->admin(), 'admin')->withSession(['admin_2fa_verified' => true])
             ->from(route('admin.deposit-settings.edit'))
@@ -366,7 +345,7 @@ class DepositManagementTest extends TestCase
                 'receiving_wallet_address' => '0x0000000000000000000000000000000000000002',
                 'recipient_name' => 'Quick PayMoney Demo',
                 'minimum_amount' => '10.00000000',
-                'instructions' => 'Send your USDT payment using the BEP20 network.',
+                'instructions' => 'Send your USDT payment using the TRC20 network.',
                 'is_enabled' => '0',
             ])
             ->assertRedirect(route('admin.deposit-settings.edit'))
@@ -381,10 +360,9 @@ class DepositManagementTest extends TestCase
             ->assertDontSee('BEP20_USDT_CONTRACT_ADDRESS');
     }
 
-    public function test_bep20_settings_cannot_be_enabled_with_incomplete_payment_details(): void
+    public function test_trc20_settings_cannot_be_enabled_with_incomplete_payment_details(): void
     {
         Storage::fake('local');
-        config(['services.bep20.usdt_contract_address' => '0x'.str_repeat('a', 40)]);
         $this->actingAs($this->admin(), 'admin')->withSession(['admin_2fa_verified' => true])
             ->from(route('admin.deposit-settings.edit'))
             ->put(route('admin.deposit-settings.update'), [
@@ -418,10 +396,9 @@ class DepositManagementTest extends TestCase
         $this->assertDatabaseMissing('deposit_settings', ['id' => 1]);
     }
 
-    public function test_bep20_settings_save_when_the_server_contract_configuration_is_invalid(): void
+    public function test_trc20_settings_save_when_the_server_contract_configuration_is_invalid(): void
     {
         Storage::fake('local');
-        config(['services.bep20.usdt_contract_address' => 'not-an-address']);
         $contract = '0x'.str_repeat('a', 40);
         $this->actingAs($this->admin(), 'admin')->withSession(['admin_2fa_verified' => true])
             ->from(route('admin.deposit-settings.edit'))
@@ -439,19 +416,18 @@ class DepositManagementTest extends TestCase
     {
         Storage::fake('local');
         $trustedContract = '0x'.str_repeat('a', 40);
-        config(['services.bep20.usdt_contract_address' => $trustedContract]);
         $admin = $this->admin();
         $this->assertFalse((new DepositSettings)->getIncrementing());
         $this->actingAs($admin, 'admin')->withSession(['admin_2fa_verified' => true]);
 
         $this->put(route('admin.deposit-settings.update'), [
-            'network_name' => 'BEP20',
-            'blockchain' => 'BNB Smart Chain',
+            'network_name' => 'TRC20',
+            'blockchain' => 'TRON Network',
             'token_contract_address' => $trustedContract,
             'receiving_wallet_address' => '0x'.str_repeat('b', 40),
             'recipient_name' => 'Quick PayMoney',
             'minimum_amount' => '5.25000000',
-            'instructions' => 'Send only USDT using BNB Smart Chain.',
+            'instructions' => 'Send only USDT using TRON Network.',
             'is_enabled' => '0',
         ])->assertRedirect()
             ->assertSessionHas('status', 'Deposit settings updated.')
@@ -467,8 +443,8 @@ class DepositManagementTest extends TestCase
         $this->assertSame('0x'.str_repeat('b', 40), $settings->receiving_wallet_address);
 
         $this->put(route('admin.deposit-settings.update'), [
-            'network_name' => 'BEP20',
-            'blockchain' => 'BNB Smart Chain',
+            'network_name' => 'TRC20',
+            'blockchain' => 'TRON Network',
             'token_contract_address' => '0x'.str_repeat('A', 40),
             'receiving_wallet_address' => '0x'.str_repeat('c', 40),
             'recipient_name' => 'Quick PayMoney Updated',
@@ -493,8 +469,8 @@ class DepositManagementTest extends TestCase
 
         $this->from(route('admin.deposit-settings.edit'))
             ->put(route('admin.deposit-settings.update'), [
-                'network_name' => 'BEP20',
-                'blockchain' => 'BNB Smart Chain',
+                'network_name' => 'TRC20',
+                'blockchain' => 'TRON Network',
                 'token_contract_address' => '0x'.str_repeat('d', 40),
                 'receiving_wallet_address' => '0x'.str_repeat('c', 40),
                 'recipient_name' => 'Quick PayMoney Updated',
@@ -506,15 +482,14 @@ class DepositManagementTest extends TestCase
             ])
             ->assertRedirect(route('admin.deposit-settings.edit'))
             ->assertSessionHas('status', 'Deposit settings updated.')
-            ->assertSessionDoesntHaveErrors('token_contract_address');
+            ->assertSessionDoesntHaveErrors(['token_contract_address', 'is_enabled']);
 
         $this->assertSame('0x'.str_repeat('d', 40), DepositSettings::query()->findOrFail(1)->token_contract_address);
-        $this->assertFalse(DepositSettings::query()->findOrFail(1)->is_enabled);
+        $this->assertTrue(DepositSettings::query()->findOrFail(1)->is_enabled);
     }
 
     public function test_deposit_settings_json_validation_and_unauthorized_access_do_not_write_settings(): void
     {
-        config(['services.bep20.usdt_contract_address' => '0x'.str_repeat('a', 40)]);
         $admin = $this->admin();
 
         $this->putJson(route('admin.deposit-settings.update'), [
@@ -538,9 +513,10 @@ class DepositManagementTest extends TestCase
 
         $this->putJson(route('admin.deposit-settings.update'), [
             'token_contract_address' => '0x'.str_repeat('a', 40),
+            'receiving_wallet_address' => '',
             'is_enabled' => true,
         ])->assertUnprocessable()
-            ->assertJsonValidationErrors('receiving_wallet_address');
+            ->assertJsonValidationErrors(['receiving_wallet_address', 'recipient_name', 'instructions', 'qr_image', 'logo_image']);
 
         $this->assertFalse(DepositSettings::query()->findOrFail(1)->is_enabled);
         $this->assertSame('not-a-wallet', DepositSettings::query()->findOrFail(1)->receiving_wallet_address);
@@ -557,7 +533,7 @@ class DepositManagementTest extends TestCase
             ->from(route('admin.deposit-settings.edit'))
             ->put(route('admin.deposit-settings.update'), [
                 'recipient_name' => 'Quick PayMoney',
-                'instructions' => 'Send only USDT using BNB Smart Chain.',
+                'instructions' => 'Send only USDT using TRON Network.',
                 'minimum_amount' => '5.00000000',
                 'is_enabled' => '0',
                 'qr_image' => UploadedFile::fake()->image('deposit-qr.png'),
@@ -581,13 +557,13 @@ class DepositManagementTest extends TestCase
             $response = $this->actingAs($admin, 'admin')
                 ->withSession(['admin_2fa_verified' => true])
                 ->putJson(route('admin.deposit-settings.update'), [
-                    'network_name' => 'BEP20',
-                    'blockchain' => 'BNB Smart Chain',
+                    'network_name' => 'TRC20',
+                    'blockchain' => 'TRON Network',
                     'token_contract_address' => '0x'.str_repeat('a', 40),
                     'receiving_wallet_address' => '0x'.str_repeat('b', 40),
                     'recipient_name' => 'Quick PayMoney',
                     'minimum_amount' => '5.25000000',
-                    'instructions' => 'Send only USDT using BNB Smart Chain.',
+                    'instructions' => 'Send only USDT using TRON Network.',
                     'is_enabled' => false,
                 ]);
         } finally {
@@ -601,7 +577,7 @@ class DepositManagementTest extends TestCase
         $this->assertDatabaseMissing('deposit_settings', ['id' => 1]);
     }
 
-    public function test_bep20_deposit_settings_remain_protected_by_admin_login(): void
+    public function test_trc20_deposit_settings_remain_protected_by_admin_login(): void
     {
         Storage::fake('local');
         $admin = $this->admin();
@@ -610,8 +586,8 @@ class DepositManagementTest extends TestCase
         $this->actingAs($admin, 'admin')
             ->get(route('admin.deposit-settings.edit'))
             ->assertOk()
-            ->assertSee('BEP20')
-            ->assertDontSee('BNB Smart Chain')
+            ->assertSee('TRC20')
+            ->assertDontSee('TRON Network')
             ->assertSee('Deposit Status')
             ->assertDontSee('Contract Verification')
             ->assertDontSee('BEP20_USDT_CONTRACT_ADDRESS');
@@ -739,7 +715,7 @@ class DepositManagementTest extends TestCase
             ->assertDontSee('Payment instructions')
             ->assertDontSee('Saved recipient')
             ->assertDontSee('Saved payment instructions.')
-            ->assertSee('BEP20 deposits are not available right now.')
+            ->assertSee('TRC20 deposits are not available right now.')
             ->assertDontSee('Continue')
             ->assertDontSee(route('deposit.payment-qr'));
 
@@ -786,7 +762,7 @@ class DepositManagementTest extends TestCase
             ->assertSee('Available Balance')
             ->assertSee('Minimum deposit: 5 USDT')
             ->assertSee('Continue')
-            ->assertSee('BEP20')
+            ->assertSee('TRC20')
             ->assertDontSee('Submit Transaction ID')
             ->assertSee(route('deposit.network-logo'));
         $this->get(route('deposit.payment-qr'))->assertOk();
@@ -798,15 +774,15 @@ class DepositManagementTest extends TestCase
 
         $response = $this->post(route('deposit.store'), $payload)
             ->assertRedirect();
-        $response->assertSessionHas('status', 'Your deposit request is ready. Send USDT only on BEP20, then submit the transaction ID for manual review.');
+        $response->assertSessionHas('status', 'Your deposit request is ready. Send USDT only on TRC20, then submit the transaction ID for manual review.');
         $deposit = Deposit::where('user_id', $customer->id)->firstOrFail();
         $response->assertRedirect(route('deposits.show', $deposit));
         $this->assertSame('pending', $deposit->status);
         $this->assertSame('25.50000000', $deposit->amount);
         $this->assertMatchesRegularExpression('/^DEP\d{14}$/', $deposit->deposit_id);
         $this->assertLessThanOrEqual(40, strlen($deposit->deposit_id));
-        $this->assertSame('BEP20', $deposit->network_name);
-        $this->assertSame('BNB Smart Chain', $deposit->blockchain);
+        $this->assertSame('TRC20', $deposit->network_name);
+        $this->assertSame('TRON Network', $deposit->blockchain);
         $this->assertSame('0x'.str_repeat('a', 40), $deposit->token_contract_address);
         $this->assertSame('0x'.str_repeat('b', 40), $deposit->receiving_wallet_address);
         $this->assertSame('Quick PayMoney', $deposit->recipient_name_snapshot);
@@ -858,7 +834,7 @@ class DepositManagementTest extends TestCase
         $this->assertSame(8, Deposit::query()->count());
     }
 
-    public function test_bep20_customer_flow_enforces_enabled_settings_minimum_and_eight_decimal_amounts(): void
+    public function test_trc20_customer_flow_enforces_enabled_settings_minimum_and_eight_decimal_amounts(): void
     {
         Storage::fake('local');
         $customer = User::factory()->create(['balance' => '12.34567890']);
@@ -894,7 +870,7 @@ class DepositManagementTest extends TestCase
         $settings->update(['is_enabled' => false]);
         $this->get(route('deposit.create'))
             ->assertOk()
-            ->assertSee('BEP20 deposits are not available right now.')
+            ->assertSee('TRC20 deposits are not available right now.')
             ->assertDontSee('Continue');
         $this->from(route('deposit.create'))
             ->post(route('deposit.store'), [
@@ -1002,7 +978,7 @@ class DepositManagementTest extends TestCase
     {
         Storage::fake('local');
         $settings = $this->configureQr();
-        $settings->update(['instructions' => 'Send using BNB Smart Chain only.']);
+        $settings->update(['instructions' => 'Send using TRON Network only.']);
         $owner = User::factory()->create();
         $other = User::factory()->create();
         $deposit = $this->createCustomerDeposit($owner, '25.00');
@@ -1012,10 +988,10 @@ class DepositManagementTest extends TestCase
         $this->actingAs($owner, 'web')
             ->get(route('deposit.create'))
             ->assertOk()
-            ->assertSee('BEP20')
+            ->assertSee('TRC20')
             ->assertDontSee('Payment instructions')
-            ->assertDontSee('Send using BEP20 only.')
-            ->assertDontSee('BNB Smart Chain');
+            ->assertDontSee('Send using TRC20 only.')
+            ->assertDontSee('TRON Network');
 
         Storage::disk('local')->delete($settings->logo_path);
         Storage::disk('local')->delete($settings->qr_path);
@@ -1031,11 +1007,11 @@ class DepositManagementTest extends TestCase
             ->assertSee($deposit->receiving_wallet_address)
             ->assertSee('Quick PayMoney')
             ->assertDontSee('Payment Instructions')
-            ->assertDontSee('Send using BEP20 only.')
-            ->assertDontSee('BNB Smart Chain')
+            ->assertDontSee('Send using TRC20 only.')
+            ->assertDontSee('TRON Network')
             ->assertDontSee('A changed recipient')
             ->assertDontSee('New instructions should not replace the saved snapshot.');
-        $this->assertSame('Send using BNB Smart Chain only.', $deposit->fresh()->instructions_snapshot);
+        $this->assertSame('Send using TRON Network only.', $deposit->fresh()->instructions_snapshot);
         Storage::disk('local')->assertExists($logoSnapshot);
         Storage::disk('local')->assertExists($qrSnapshot);
         $this->get(route('deposits.image', [$deposit, 'logo']))->assertOk();
@@ -1047,7 +1023,7 @@ class DepositManagementTest extends TestCase
         $this->get(route('deposits.image', [$deposit, 'logo']))->assertForbidden();
     }
 
-    public function test_bep20_transaction_hash_route_requires_customer_authentication_and_ownership(): void
+    public function test_trc20_transaction_hash_route_requires_customer_authentication_and_ownership(): void
     {
         Storage::fake('local');
         $this->configureQr();
@@ -1077,11 +1053,11 @@ class DepositManagementTest extends TestCase
         $deposit->update(['transaction_hash' => '0x'.str_repeat('e', 64)]);
 
         $this->actingAs($customer, 'web')
-            ->get(route('wallet'))
+            ->get(route('wallet.deposits'))
             ->assertOk()
             ->assertSee($deposit->deposit_id)
             ->assertSee('5.00000001 USDT')
-            ->assertSee('BEP20')
+            ->assertSee('TRC20')
             ->assertSee('Transaction Hash')
             ->assertSee($deposit->transaction_hash)
             ->assertSee('Submitted')
@@ -1143,12 +1119,12 @@ class DepositManagementTest extends TestCase
             ->assertDontSee('aria-disabled="true"', false);
     }
 
-    public function test_bep20_admin_approval_requires_admin_login(): void
+    public function test_trc20_admin_approval_requires_admin_login(): void
     {
         Storage::fake('local');
         $this->configureQr();
         $customer = User::factory()->create();
-        $deposit = $this->createBep20Deposit($customer, '10.00', 'ddfdfd');
+        $deposit = $this->createTrc20Deposit($customer, '10.00', 'ddfdfd');
         $deposit->forceFill(['is_demo' => true])->save();
 
         $this->put(route('admin.deposits.update', $deposit), ['status' => 'approved'])
@@ -1162,7 +1138,7 @@ class DepositManagementTest extends TestCase
         Storage::fake('local');
         $this->configureQr();
         $customer = User::factory()->create();
-        $deposit = $this->createBep20Deposit($customer, '10.00', 'ddfdfd');
+        $deposit = $this->createTrc20Deposit($customer, '10.00', 'ddfdfd');
         $admin = $this->admin();
         config(['deposits.demo_approval_enabled' => true]);
 
@@ -1181,7 +1157,7 @@ class DepositManagementTest extends TestCase
         Storage::fake('local');
         $this->configureQr();
         $customer = User::factory()->create(['balance' => '9.00000000']);
-        $deposit = $this->createBep20Deposit($customer, '17.00', 'ddfdfd');
+        $deposit = $this->createTrc20Deposit($customer, '17.00', 'ddfdfd');
         $admin = $this->admin();
 
         $this->actingAs($admin, 'admin')->withSession(['admin_2fa_verified' => true])
@@ -1220,15 +1196,15 @@ class DepositManagementTest extends TestCase
             ->assertSee('disabled', false);
     }
 
-    public function test_bep20_approval_transaction_rolls_back_balance_ledger_status_and_audit_on_failure(): void
+    public function test_trc20_approval_transaction_rolls_back_balance_ledger_status_and_audit_on_failure(): void
     {
         Storage::fake('local');
         $this->configureQr();
         $customer = User::factory()->create(['balance' => '4.00000000']);
-        $deposit = $this->createBep20Deposit($customer, '10.00', '0x'.str_repeat('8', 64));
+        $deposit = $this->createTrc20Deposit($customer, '10.00', '0x'.str_repeat('8', 64));
         $deposit->forceFill([
             'blockchain_verified_at' => now(),
-            'blockchain_verification_source' => 'bscscan-api',
+            'blockchain_verification_source' => 'tronscan-api',
         ])->save();
         $admin = $this->admin();
         $event = 'eloquent.creating: '.BalanceLedgerEntry::class;
@@ -1282,7 +1258,7 @@ class DepositManagementTest extends TestCase
         $first = $this->makeDeposit($customer, '50.25', 'UTRAPPROVE001');
         $first->forceFill([
             'blockchain_verified_at' => now(),
-            'blockchain_verification_source' => 'bscscan-api',
+            'blockchain_verification_source' => 'tronscan-api',
         ])->save();
         $second = $this->makeDeposit($customer, '18.00', 'UTRREJECT0001');
         $admin = $this->admin();
@@ -1368,7 +1344,7 @@ class DepositManagementTest extends TestCase
         $metadata = [
             'amount' => '20000.00',
             'transaction_reference' => '<script>alert(1)</script>',
-            'network' => 'BNB Smart Chain mainnet (BEP20)',
+            'network' => 'TRON Network mainnet (TRC20)',
             'rejection_reason' => null,
         ];
         $submission = AuditLog::create([
@@ -1381,7 +1357,7 @@ class DepositManagementTest extends TestCase
         ]);
         $deposit->forceFill([
             'blockchain_verified_at' => now(),
-            'blockchain_verification_source' => 'bscscan-api',
+            'blockchain_verification_source' => 'tronscan-api',
         ])->save();
         $admin = $this->admin();
 
@@ -1416,9 +1392,9 @@ class DepositManagementTest extends TestCase
         $txId = '0x'.str_repeat('abcdef0123456789', 4);
         $deposit = $this->makeDeposit($customer, '125.12345678', 'ADMIN-REVIEW-TX');
         $deposit->update([
-            'network_name' => 'BEP20',
-            'blockchain' => 'BNB Smart Chain',
-            'instructions_snapshot' => 'Use USDT on BNB Smart Chain only.',
+            'network_name' => 'TRC20',
+            'blockchain' => 'TRON Network',
+            'instructions_snapshot' => 'Use USDT on TRON Network only.',
             'token_contract_address' => '0x'.str_repeat('a', 40),
             'receiving_wallet_address' => '0x'.str_repeat('b', 40),
             'transaction_hash' => $txId,
@@ -1440,9 +1416,9 @@ class DepositManagementTest extends TestCase
             ->assertDontSee('admin-deposit-qr-preview', false)
             ->assertSee('Submitted Transaction ID')
             ->assertSee($txId)
-            ->assertDontSee('https://bscscan.com/tx/'.$txId)
-            ->assertDontSee('BEP20 mainnet')
-            ->assertDontSee('Use USDT on BEP20 only.')
+            ->assertDontSee('https://tronscan.org/#/transaction/'.$txId)
+            ->assertDontSee('TRC20 mainnet')
+            ->assertDontSee('Use USDT on TRC20 only.')
             ->assertDontSee('Verified token contract')
             ->assertDontSee('Rejection reason')
             ->assertDontSee('Wallet ledger status');
@@ -1450,7 +1426,7 @@ class DepositManagementTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/<input[^>]*type="checkbox"[^>]*checked/i', $response->getContent());
         $this->assertSame('deposits/snapshots/review-logo.png', $deposit->fresh()->network_logo_path);
         $this->assertSame('deposits/snapshots/review-qr.png', $deposit->fresh()->qr_snapshot_path);
-        $this->assertSame('Use USDT on BNB Smart Chain only.', $deposit->fresh()->instructions_snapshot);
+        $this->assertSame('Use USDT on TRON Network only.', $deposit->fresh()->instructions_snapshot);
         Storage::disk('local')->assertExists($deposit->network_logo_path);
         Storage::disk('local')->assertExists($deposit->qr_snapshot_path);
         $this->get(route('admin.deposits.image', [$deposit, 'logo']))->assertOk();
@@ -1469,9 +1445,14 @@ class DepositManagementTest extends TestCase
             ->get(route('wallet'))
             ->assertOk()
             ->assertSee('Deposit History')
-            ->assertSee($deposit->deposit_id)
-            ->assertSee(route('deposits.show', $deposit))
+            ->assertSee(route('wallet.deposits'))
+            ->assertDontSee($deposit->deposit_id)
             ->assertDontSee('Invoice');
+
+        $this->get(route('wallet.deposits'))
+            ->assertOk()
+            ->assertSee($deposit->deposit_id)
+            ->assertSee(route('deposits.show', $deposit));
 
         $this->get(route('deposits.show', $deposit))->assertOk();
         $this->get(route('deposits.proof', $deposit))->assertOk();
@@ -1504,7 +1485,7 @@ class DepositManagementTest extends TestCase
         $this->makeDeposit($other, '99.00', 'UTRPROFILEOTHER');
 
         $this->actingAs($owner, 'web')
-            ->get(route('wallet', [
+            ->get(route('wallet.deposits', [
                 'search' => 'UTRPROFILE',
                 'status' => 'pending',
             ]))
@@ -1518,7 +1499,7 @@ class DepositManagementTest extends TestCase
             ->assertDontSee('UTRPROFILEOTHER')
             ->assertSee('page=2');
 
-        $this->get(route('wallet', [
+        $this->get(route('wallet.deposits', [
             'search' => 'UTRPROFILE9999',
             'status' => 'rejected',
         ]))
@@ -1574,12 +1555,17 @@ class DepositManagementTest extends TestCase
             ->assertOk()
             ->assertSee('$35.50')
             ->assertSee('₹0.00')
-            ->assertSee('UTRWALLETAPPROVED')
-            ->assertSee('UTRWALLETREJECTED')
-            ->assertSee('UTRWALLETPENDING')
+            ->assertDontSee('UTRWALLETAPPROVED')
             ->assertDontSee('UTRWALLETOTHER')
             ->assertDontSee('$999.00')
             ->assertDontSee('₹8,000.00');
+
+        $this->get(route('wallet.deposits'))
+            ->assertOk()
+            ->assertSee('UTRWALLETAPPROVED')
+            ->assertSee('UTRWALLETREJECTED')
+            ->assertSee('UTRWALLETPENDING')
+            ->assertDontSee('UTRWALLETOTHER');
     }
 
     public function test_wallet_requires_an_active_authenticated_customer(): void
@@ -1615,23 +1601,21 @@ class DepositManagementTest extends TestCase
         $this->get(route('profile'))
             ->assertOk()
             ->assertSee('Reset Password')
-            ->assertDontSee('Deposit History');
+            ->assertSee('Deposit History');
     }
 
     private function configureQr(): DepositSettings
     {
         Storage::disk('local')->put('deposits/qr/payment.png', 'private qr');
-        Storage::disk('local')->put('deposits/logos/bep20.png', 'private logo');
-        config(['services.bep20.usdt_contract_address' => '0x'.str_repeat('a', 40)]);
-
+        Storage::disk('local')->put('deposits/logos/trc20.png', 'private logo');
         return DepositSettings::create([
             'id' => 1,
             'qr_path' => 'deposits/qr/payment.png',
-            'logo_path' => 'deposits/logos/bep20.png',
+            'logo_path' => 'deposits/logos/trc20.png',
             'recipient_name' => 'Quick PayMoney',
             'instructions' => 'Pay and keep your transaction reference.',
-            'network_name' => 'BEP20',
-            'blockchain' => 'BNB Smart Chain',
+            'network_name' => 'TRC20',
+            'blockchain' => 'TRON Network',
             'token_contract_address' => '0x'.str_repeat('a', 40),
             'receiving_wallet_address' => '0x'.str_repeat('b', 40),
             'minimum_amount' => '5.00000000',
@@ -1666,7 +1650,7 @@ class DepositManagementTest extends TestCase
         return Deposit::query()->where('user_id', $user->id)->latest('id')->firstOrFail();
     }
 
-    private function createBep20Deposit(User $user, string $amount, string $transactionHash): Deposit
+    private function createTrc20Deposit(User $user, string $amount, string $transactionHash): Deposit
     {
         $deposit = $this->createCustomerDeposit($user, $amount);
         $this->actingAs($user, 'web')

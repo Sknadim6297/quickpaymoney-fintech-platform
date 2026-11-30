@@ -33,12 +33,24 @@ class WalletTest extends TestCase
             ->assertOk()
             ->assertSee('$5,000.00')
             ->assertSee('₹1,234.56')
-            ->assertSee($ownDeposit->deposit_id)
-            ->assertSee($ownWithdrawal->request_reference)
+            ->assertSee(route('wallet.deposits'))
+            ->assertSee(route('wallet.withdrawals.index'))
+            ->assertDontSee($ownDeposit->deposit_id)
+            ->assertDontSee($ownWithdrawal->request_reference)
             ->assertDontSee('OTHERUTR001')
             ->assertDontSee('WDR-OTHER-1')
             ->assertSee('app-shell', false)
             ->assertSee('wallet-primary-actions', false);
+
+        $this->get(route('wallet.deposits'))
+            ->assertOk()
+            ->assertSee($ownDeposit->deposit_id)
+            ->assertDontSee('OTHERUTR001');
+
+        $this->get(route('wallet.withdrawals.index'))
+            ->assertOk()
+            ->assertSee($ownWithdrawal->request_reference)
+            ->assertDontSee('WDR-OTHER-1');
     }
 
     public function test_exchange_completion_debits_usd_and_credits_saved_inr_rate_snapshot_only_once(): void
@@ -473,10 +485,13 @@ class WalletTest extends TestCase
         ])->assertRedirect(route('admin.login'));
 
         $this->actingAs($other, 'web')
-            ->get(route('wallet'))
+            ->get(route('wallet.withdrawals.index'))
             ->assertDontSee('WDR-OWNER');
         $this->actingAs($owner, 'web')
-            ->get(route('wallet.withdrawals.show', $withdrawal))
+            ->get(route('wallet.withdrawals.index'))
+            ->assertOk()
+            ->assertSee('WDR-OWNER');
+        $this->get(route('wallet.withdrawals.show', $withdrawal))
             ->assertOk()
             ->assertSee('WDR-OWNER');
     }

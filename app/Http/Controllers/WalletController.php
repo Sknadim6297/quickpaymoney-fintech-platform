@@ -16,10 +16,22 @@ class WalletController extends Controller
         $user = $request->user('web');
         abort_unless($user?->role === 'user', 403);
 
+        $canWithdraw = Decimal::compare((string) $user->inr_balance, '0', 2) > 0;
+
+        return view('pages.wallet', [
+            'user' => $user,
+            'canWithdraw' => $canWithdraw,
+        ]);
+    }
+
+    public function deposits(Request $request): View
+    {
+        $user = $request->user('web');
+        abort_unless($user?->role === 'user', 403);
+
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:150'],
             'status' => ['nullable', Rule::in(Deposit::STATUSES)],
-            'withdrawal_status' => ['nullable', Rule::in(WithdrawalRequest::STATUSES)],
         ]);
 
         $deposits = $user->deposits()
@@ -35,27 +47,50 @@ class WalletController extends Controller
             ->paginate(10)
             ->withQueryString();
 
+        return view('pages.wallet-deposit-history', [
+            'user' => $user,
+            'deposits' => $deposits,
+        ]);
+    }
+
+    public function withdrawals(Request $request): View
+    {
+        $user = $request->user('web');
+        abort_unless($user?->role === 'user', 403);
+
+        $filters = $request->validate([
+            'withdrawal_status' => ['nullable', Rule::in(WithdrawalRequest::STATUSES)],
+        ]);
+
         $withdrawals = $user->withdrawalRequests()
             ->when($filters['withdrawal_status'] ?? null, fn ($query, string $status) => $query->where('status', $status))
             ->latest('requested_at')
-            ->paginate(10, ['*'], 'withdrawal_page')
+            ->paginate(10)
             ->withQueryString();
+
+        return view('pages.wallet-withdrawal-history', [
+            'user' => $user,
+            'withdrawals' => $withdrawals,
+        ]);
+    }
+
+    public function referralCommissions(Request $request): View
+    {
+        $user = $request->user('web');
+        abort_unless($user?->role === 'user', 403);
+
         $referralCredits = $user->inrLedgerEntries()
             ->where('source_type', 'referral_commission')
             ->where('entry_type', 'credit')
             ->whereHas('referralCommission', fn ($query) => $query->where('status', 'credited'))
             ->with('referralCommission')
             ->latest('created_at')
-            ->paginate(10, ['*'], 'referral_ledger_page')
+            ->paginate(10)
             ->withQueryString();
-        $canWithdraw = Decimal::compare((string) $user->inr_balance, '0', 2) > 0;
 
-        return view('pages.wallet', [
+        return view('pages.wallet-referral-commission-history', [
             'user' => $user,
-            'deposits' => $deposits,
-            'withdrawals' => $withdrawals,
             'referralCredits' => $referralCredits,
-            'canWithdraw' => $canWithdraw,
         ]);
     }
 }

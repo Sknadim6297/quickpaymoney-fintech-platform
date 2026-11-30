@@ -75,11 +75,14 @@ Route::middleware(['auth:web', 'auth.session', 'impersonation.readonly', 'member
         Route::put('/security/password', [AuthController::class, 'changePassword'])->middleware('route.throttle:6,1')->name('password.change');
         Route::get('/home', [PublicPagesController::class, 'home'])->name('home');
         Route::get('/wallet', WalletController::class)->name('wallet');
+        Route::get('/wallet/deposits', [WalletController::class, 'deposits'])->name('wallet.deposits');
+        Route::get('/wallet/referral-commissions', [WalletController::class, 'referralCommissions'])->name('wallet.referral-commissions');
         Route::get('/exchange/sell', [CustomerExchangeRequestController::class, 'create'])->name('exchange.sell');
         Route::post('/exchange/requests/quote', [CustomerExchangeRequestController::class, 'quote'])->middleware('route.throttle:10,1')->name('exchange.requests.quote');
         Route::post('/exchange/requests', [CustomerExchangeRequestController::class, 'store'])->middleware('financial.throttle:sell,5,1')->name('exchange.requests.store');
         Route::get('/exchange/{exchangeRequest:request_reference}', [CustomerExchangeRequestController::class, 'show'])->name('exchange.requests.show');
         Route::get('/wallet/withdrawals/create', [WithdrawalController::class, 'create'])->name('wallet.withdrawals.create');
+        Route::get('/wallet/withdrawals', [WalletController::class, 'withdrawals'])->name('wallet.withdrawals.index');
         Route::post('/wallet/withdrawals', [WithdrawalController::class, 'store'])->middleware('financial.throttle:withdrawal,5,10')->name('wallet.withdrawals.store');
         Route::get('/wallet/withdrawals/{withdrawalRequest}', [WithdrawalController::class, 'show'])->name('wallet.withdrawals.show');
         Route::get('/wallet/withdrawals/{withdrawalRequest}/invoice', [WithdrawalController::class, 'invoice'])->name('wallet.withdrawals.invoice');

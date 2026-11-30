@@ -71,8 +71,22 @@ final class AdminAuditPresenter
         $key = (string) $key;
         $normalizedEvent = strtolower($event);
         $value = str_replace(
-            ['BNB Smart Chain mainnet (BEP20)', 'BNB Smart Chain mainnet', 'BNB Smart Chain'],
-            ['BEP20 mainnet', 'BEP20 mainnet', 'BEP20'],
+            [
+                'TRON Network mainnet (TRC20)',
+                'TRON Network mainnet',
+                'TRON Network',
+                'BNB Smart Chain mainnet (BEP20)',
+                'BNB Smart Chain mainnet',
+                'BNB Smart Chain',
+            ],
+            [
+                'TRC20 mainnet',
+                'TRC20 mainnet',
+                'TRC20',
+                'BEP20 mainnet',
+                'BEP20 mainnet',
+                'BEP20',
+            ],
             $value
         );
 
