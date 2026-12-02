@@ -155,7 +155,7 @@ The automated tests use an isolated SQLite database. They do not require or modi
   \App\Models\Deposit::where('deposit_id', 'DEP...')->where('status', 'pending')->update(['is_demo' => true]);
   ```
 
-- Real deposit approvals require both an independent verification timestamp and a server-recorded `blockchain_verification_source`; a customer-submitted TRON/TRC20 transaction ID or prior manual checklist is not independent verification. No independent TronScan/TRON verification integration is currently configured, so real deposits remain unapprovable until that integration records verified evidence.
+- Real deposit approvals are performed by administrators after manual payment review. Approval credits the customer wallet once inside a database transaction, records `transaction_verification` as `admin_manual` in the audit log, and does not require an external blockchain API or `blockchain_verified_at` evidence.
 - Never commit `.env`, database exports, credentials, private keys, logs, or user data. If a secret was committed previously, rotate it; removing it in a later commit does not remove it from Git history.
 - Restrict and monitor `/admin`, retain access to the configured authenticator, and establish an operational account recovery process.
 - Before enabling any real exchange, custody, payment, KYC/AML, or settlement functionality, obtain the required business rules, approvals, legal review, and verified integrations. Those capabilities are not implemented here.

@@ -110,7 +110,7 @@
             @elseif (! $settings?->is_enabled)
                 <div class="admin-inline-notice"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><p>Deposits are disabled. Enable TRC20 deposits to show the customer deposit form.</p></div>
             @endif
-            <div class="admin-inline-notice"><i class="bi bi-lock" aria-hidden="true"></i><p>Images are stored privately and are optional. Never enter or upload wallet private keys or seed phrases. Transaction IDs are claims only; administrators must independently verify TRC20 payments before approval.</p></div>
+            <div class="admin-inline-notice"><i class="bi bi-lock" aria-hidden="true"></i><p>Images are stored privately and are optional. Never enter or upload wallet private keys or seed phrases. Transaction IDs are claims only; administrators should manually verify TRC20 payments before approval.</p></div>
         </aside>
     </div>
 

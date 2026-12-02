@@ -902,7 +902,7 @@ class DepositManagementTest extends TestCase
             'transaction_hash' => $hash,
         ])
             ->assertRedirect(route('deposits.show', $first))
-            ->assertSessionHas('status', 'Transaction ID submitted. It is a payment claim only and requires independent admin verification.');
+            ->assertSessionHas('status', 'Transaction ID submitted. It is a payment claim only and awaits manual admin review.');
 
         $this->assertSame($hash, $first->fresh()->transaction_hash);
         $this->assertSame('pending', $first->fresh()->status);
@@ -1130,23 +1130,34 @@ class DepositManagementTest extends TestCase
         $this->assertSame('0.00000000', $customer->fresh()->demo_usdt_balance);
     }
 
-    public function test_real_deposit_cannot_be_approved_without_independent_verification(): void
+    public function test_real_deposit_can_be_manually_approved_without_blockchain_verification(): void
     {
         Storage::fake('local');
         $this->configureQr();
         $customer = User::factory()->create();
         $deposit = $this->createTrc20Deposit($customer, '10.00', 'ddfdfd');
         $admin = $this->admin();
-        config(['deposits.demo_approval_enabled' => true]);
 
         $this->actingAs($admin, 'admin')->withSession(['admin_2fa_verified' => true])
             ->from(route('admin.deposits.show', $deposit))
             ->put(route('admin.deposits.update', $deposit), ['status' => 'approved'])
-            ->assertSessionHasErrors('status');
+            ->assertRedirect()
+            ->assertSessionHas('status', 'Deposit approved successfully.')
+            ->assertSessionDoesntHaveErrors('status');
 
-        $this->assertSame('pending', $deposit->fresh()->status);
-        $this->assertSame('0.00000000', $customer->fresh()->balance);
-        $this->assertSame(0, BalanceLedgerEntry::query()->where('deposit_id', $deposit->id)->count());
+        $approved = $deposit->fresh();
+        $this->assertSame('approved', $approved->status);
+        $this->assertNull($approved->blockchain_verified_at);
+        $this->assertNull($approved->blockchain_verification_source);
+        $this->assertSame('10.00000000', $customer->fresh()->balance);
+        $this->assertSame(1, BalanceLedgerEntry::query()->where('deposit_id', $deposit->id)->count());
+
+        $audit = AuditLog::query()
+            ->where('event', 'admin.deposit_approved')
+            ->where('auditable_id', $deposit->id)
+            ->firstOrFail();
+        $this->assertSame('admin_manual', $audit->metadata['transaction_verification']);
+        $this->assertSame('usdt', $audit->metadata['credited_wallet']);
     }
 
     public function test_rejection_needs_no_reason_and_does_not_credit_any_wallet(): void
@@ -1199,10 +1210,6 @@ class DepositManagementTest extends TestCase
         $this->configureQr();
         $customer = User::factory()->create(['balance' => '4.00000000']);
         $deposit = $this->createTrc20Deposit($customer, '10.00', '0x'.str_repeat('8', 64));
-        $deposit->forceFill([
-            'blockchain_verified_at' => now(),
-            'blockchain_verification_source' => 'tronscan-api',
-        ])->save();
         $admin = $this->admin();
         $event = 'eloquent.creating: '.BalanceLedgerEntry::class;
         Event::listen($event, static function (): void {
@@ -1253,10 +1260,6 @@ class DepositManagementTest extends TestCase
         $this->configureQr();
         $customer = User::factory()->create();
         $first = $this->makeDeposit($customer, '50.25', 'UTRAPPROVE001');
-        $first->forceFill([
-            'blockchain_verified_at' => now(),
-            'blockchain_verification_source' => 'tronscan-api',
-        ])->save();
         $second = $this->makeDeposit($customer, '18.00', 'UTRREJECT0001');
         $admin = $this->admin();
 
@@ -1352,10 +1355,6 @@ class DepositManagementTest extends TestCase
             'auditable_id' => $deposit->id,
             'metadata' => $metadata,
         ]);
-        $deposit->forceFill([
-            'blockchain_verified_at' => now(),
-            'blockchain_verification_source' => 'tronscan-api',
-        ])->save();
         $admin = $this->admin();
 
         $this->actingAs($admin, 'admin')
@@ -1378,6 +1377,12 @@ class DepositManagementTest extends TestCase
         $this->assertSame($metadata, $submission->fresh()->metadata);
         $this->assertStringNotContainsString('<script>alert(1)</script>', $response->getContent());
         $this->assertDatabaseHas('audit_logs', ['event' => 'admin.deposit_approved']);
+        $approval = AuditLog::query()
+            ->where('event', 'admin.deposit_approved')
+            ->where('auditable_id', $deposit->id)
+            ->firstOrFail();
+        $this->assertSame('admin_manual', $approval->metadata['transaction_verification']);
+        $this->assertNull($deposit->fresh()->blockchain_verified_at);
     }
 
     public function test_admin_deposit_review_hides_payment_assets_without_deleting_snapshots_or_disabling_private_routes(): void

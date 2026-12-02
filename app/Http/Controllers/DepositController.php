@@ -265,7 +265,7 @@ class DepositController extends Controller
         }
 
         return redirect()->route('deposits.show', $deposit)
-            ->with('status', 'Transaction ID submitted. It is a payment claim only and requires independent admin verification.');
+            ->with('status', 'Transaction ID submitted. It is a payment claim only and awaits manual admin review.');
     }
 
     public function networkLogo(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse

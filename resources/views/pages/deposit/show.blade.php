@@ -108,7 +108,7 @@
                     </aside>
                     <aside class="deposit-info-card deposit-warning-card">
                         <h2><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> TRC20 Network Warning</h2>
-                        <p>Use TRC20 USDT on the TRON Network only. A transaction ID is a payment claim, not proof; an administrator must independently verify it during manual review before approval.</p>
+                        <p>Use TRC20 USDT on the TRON Network only. A transaction ID is a payment claim, not proof; an administrator will manually review the payment before approval.</p>
                     </aside>
                 </div>
 

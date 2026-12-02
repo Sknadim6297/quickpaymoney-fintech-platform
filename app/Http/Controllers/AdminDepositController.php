@@ -12,7 +12,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class AdminDepositController extends Controller
@@ -109,14 +108,6 @@ class AdminDepositController extends Controller
                     ]);
                     DB::table('users')->where('id', $user->id)->increment('demo_usdt_balance', $locked->amount);
                 } else {
-                    if ($locked->blockchain_verified_at === null
-                        || ! is_string($locked->blockchain_verification_source)
-                        || trim($locked->blockchain_verification_source) === '') {
-                        throw ValidationException::withMessages([
-                            'status' => 'Real USDT deposits require independent blockchain verification before approval.',
-                        ]);
-                    }
-
                     abort_if(
                         BalanceLedgerEntry::query()->where('deposit_id', $locked->id)->exists(),
                         409,
@@ -158,7 +149,9 @@ class AdminDepositController extends Controller
                         : null,
                     'transaction_reference' => $locked->transaction_reference,
                     'transaction_hash' => $locked->transaction_hash,
-                    'transaction_verification' => $locked->is_demo ? 'not_verified_demo' : null,
+                    'transaction_verification' => $locked->is_demo
+                        ? 'not_verified_demo'
+                        : ($validated['status'] === 'approved' ? 'admin_manual' : null),
                 ],
                 'ip_address' => $request->ip(),
             ]);

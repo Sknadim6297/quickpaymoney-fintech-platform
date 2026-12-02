@@ -110,7 +110,7 @@ class DemoDepositApprovalTest extends TestCase
         $this->assertSame('0.00000000', $customer->fresh()->demo_usdt_balance);
     }
 
-    public function test_real_deposits_require_independent_verification_even_when_demo_approval_is_enabled(): void
+    public function test_real_deposits_can_be_manually_approved_even_when_demo_approval_is_enabled(): void
     {
         config([
             'app.env' => 'production',
@@ -122,12 +122,23 @@ class DemoDepositApprovalTest extends TestCase
         $this->actingAs($this->admin(), 'admin')->withSession(['admin_2fa_verified' => true])
             ->from(route('admin.deposits.show', $deposit))
             ->put(route('admin.deposits.update', $deposit), ['status' => 'approved'])
-            ->assertSessionHasErrors('status');
+            ->assertRedirect()
+            ->assertSessionHas('status', 'Deposit approved successfully.');
 
-        $this->assertSame('pending', $deposit->fresh()->status);
-        $this->assertSame('0.00000000', $customer->fresh()->balance);
+        $approved = $deposit->fresh();
+        $this->assertSame('approved', $approved->status);
+        $this->assertNull($approved->blockchain_verified_at);
+        $this->assertNull($approved->blockchain_verification_source);
+        $this->assertSame('20.00000000', $customer->fresh()->balance);
         $this->assertSame('0.00000000', $customer->fresh()->demo_usdt_balance);
-        $this->assertSame(0, BalanceLedgerEntry::query()->where('deposit_id', $deposit->id)->count());
+        $this->assertSame(1, BalanceLedgerEntry::query()->where('deposit_id', $deposit->id)->count());
+
+        $audit = AuditLog::query()
+            ->where('event', 'admin.deposit_approved')
+            ->where('auditable_id', $deposit->id)
+            ->firstOrFail();
+        $this->assertSame('admin_manual', $audit->metadata['transaction_verification']);
+        $this->assertSame('usdt', $audit->metadata['credited_wallet']);
     }
 
     public function test_legacy_deposits_remain_non_demo_and_keep_their_customer_relationship(): void
