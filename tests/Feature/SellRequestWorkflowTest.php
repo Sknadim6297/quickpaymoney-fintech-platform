@@ -158,7 +158,7 @@ class SellRequestWorkflowTest extends TestCase
         ])->assertRedirect(route('login'));
     }
 
-    public function test_new_completed_sells_qualify_referral_and_credit_each_configured_level_once(): void
+    public function test_completed_sells_do_not_create_deposit_based_referral_commissions(): void
     {
         $this->seed(ExchangeRateSeeder::class);
         $levelOne = User::factory()->create();
@@ -178,35 +178,30 @@ class SellRequestWorkflowTest extends TestCase
         $this->assertSame(0, ReferralQualification::query()->count());
 
         $second = $this->submitSell($customer->fresh(), '250', false);
-        $qualification = ReferralQualification::query()->sole();
-        $this->assertSame($second->id, $qualification->qualifying_exchange_request_id);
-        $this->assertSame('500.00000000', $qualification->cumulative_usdt_equivalent);
-        $this->assertSame([1, 3], ReferralCommission::query()->where('qualified_user_id', $customer->id)->orderBy('level')->pluck('level')->all());
-        $this->assertSame('222.22', $levelOne->fresh()->inr_balance);
+        $this->assertSame(0, ReferralQualification::query()->count());
+        $this->assertSame(0, ReferralCommission::query()->count());
+        $this->assertSame('0.00', $levelOne->fresh()->inr_balance);
         $this->assertSame('0.00', $levelTwo->fresh()->inr_balance);
-        $this->assertSame('1777.77', $levelThree->fresh()->inr_balance);
+        $this->assertSame('0.00', $levelThree->fresh()->inr_balance);
         $this->assertSame('500.00000000', $customer->fresh()->balance);
         $this->assertSame('50000.00', $customer->fresh()->inr_balance);
         $this->assertSame(1, BalanceLedgerEntry::where('source_id', $second->id)->where('entry_type', 'debit')->count());
         $this->assertSame(1, InrLedgerEntry::where('source_type', 'exchange_request')->where('source_id', $second->id)->where('entry_type', 'credit')->count());
 
         DB::transaction(fn () => app(ReferralCommissionService::class)->processCompletedSell($second->fresh()));
-        $this->assertSame(1, ReferralQualification::query()->where('qualified_user_id', $customer->id)->count());
-        $this->assertSame(2, ReferralCommission::query()->where('qualified_user_id', $customer->id)->count());
-        $this->assertSame('1777.77', ReferralCommission::query()->where('qualified_user_id', $customer->id)->where('level', 1)->sole()->amount);
-        $this->assertSame('222.22', ReferralCommission::query()->where('qualified_user_id', $customer->id)->where('level', 3)->sole()->amount);
-        $this->assertSame('222.22', $levelOne->fresh()->inr_balance);
+        $this->assertSame(0, ReferralQualification::query()->where('qualified_user_id', $customer->id)->count());
+        $this->assertSame(0, ReferralCommission::query()->where('qualified_user_id', $customer->id)->count());
+        $this->assertSame('0.00', $levelOne->fresh()->inr_balance);
 
         $this->actingAs($levelThree, 'web')
             ->get(route('profile.referrals'))
             ->assertOk()
-            ->assertSee($second->request_reference)
-            ->assertSee('₹1,777.77');
+            ->assertSee('Referral dashboard');
         $this->get(route('profile.referrals.member', $customer))
             ->assertOk()
             ->assertSee($second->request_reference)
-            ->assertSee('₹1,777.77')
-            ->assertSee('INR ledger #');
+            ->assertDontSee('₹1,777.77')
+            ->assertDontSee('INR ledger #');
     }
 
     public function test_previously_completed_unmarked_sells_do_not_count_toward_new_referral_qualification(): void
@@ -250,7 +245,7 @@ class SellRequestWorkflowTest extends TestCase
         $this->assertNull($historical->fresh()->referral_eligible_at);
     }
 
-    public function test_referral_credit_failure_rolls_back_sell_conversion_and_every_wallet_ledger_entry(): void
+    public function test_sell_only_never_creates_referral_credit_even_with_referral_ledger_trigger(): void
     {
         $this->seed(ExchangeRateSeeder::class);
         $referrer = User::factory()->create();
@@ -274,12 +269,12 @@ SQL);
             DB::unprepared('DROP TRIGGER IF EXISTS fail_referral_credit');
         }
 
-        $response->assertServerError();
-        $this->assertDatabaseCount('exchange_requests', 0);
-        $this->assertDatabaseCount('balance_ledger_entries', 0);
-        $this->assertDatabaseCount('inr_ledger_entries', 0);
-        $this->assertSame('500.00000000', $customer->fresh()->balance);
-        $this->assertSame('0.00', $customer->fresh()->inr_balance);
+        $response->assertRedirect();
+        $this->assertDatabaseCount('exchange_requests', 1);
+        $this->assertGreaterThanOrEqual(1, BalanceLedgerEntry::where('source_type', 'exchange_request')->count());
+        $this->assertGreaterThanOrEqual(1, InrLedgerEntry::where('source_type', 'exchange_request')->count());
+        $this->assertSame('0.00000000', $customer->fresh()->balance);
+        $this->assertSame('50000.00', $customer->fresh()->inr_balance);
         $this->assertSame(0, ReferralQualification::query()->count());
         $this->assertSame(0, ReferralCommission::query()->count());
     }

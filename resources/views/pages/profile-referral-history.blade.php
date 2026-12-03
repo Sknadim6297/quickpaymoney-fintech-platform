@@ -21,14 +21,14 @@
             <a class="profile-back-link" href="{{ route('profile.referrals') }}"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back to Referrals</a>
 
             <section class="profile-content-card">
-                <div class="profile-content-heading"><span class="profile-content-icon"><i class="bi bi-clock-history" aria-hidden="true"></i></span><div><h2>Referral Qualification Progress</h2><p>Only completed withdrawals with a valid saved Base Rate count toward the 500 USDT threshold.</p></div></div>
+                <div class="profile-content-heading"><span class="profile-content-icon"><i class="bi bi-clock-history" aria-hidden="true"></i></span><div><h2>Referral Commission Progress</h2><p>Earning requires 50 USDT in genuine approved deposits. Withdrawal unlock requires 500 USDT in eligible completed sells.</p></div></div>
                 @forelse ($referrals as $referral)
                     @php($progress = $referralProgress[$referral->id])
                     <article class="wallet-history-item">
                         <div class="wallet-history-main">
                             <div><span class="wallet-history-label">Customer reference</span><strong>{{ $referral->customer_id }}</strong></div>
-                            <div><span class="wallet-history-label">Qualification status</span><strong><span class="portal-badge {{ $progress['qualified'] ? 'completed' : 'pending' }}">{{ $progress['qualified'] ? 'Qualified' : 'Not qualified' }}</span></strong></div>
-                            <div><span class="wallet-history-label">Eligible completed withdrawals</span><strong>{{ \App\Support\Money::formatUsdt($progress['eligible_total']) }} USDT</strong></div>
+                            <div><span class="wallet-history-label">Commission earning status</span><strong><span class="portal-badge {{ $progress['qualified'] ? 'completed' : 'pending' }}">{{ $progress['qualified'] ? 'Earned' : 'Not earned' }}</span></strong></div>
+                            <div><span class="wallet-history-label">Eligible sell volume / unlock</span><strong>{{ \App\Support\Money::formatUsdt($progress['eligible_total']) }} / 500 USDT</strong></div>
                             <div><span class="wallet-history-label">{{ $progress['qualified'] ? 'Qualified date' : 'Remaining' }}</span><strong>{{ $progress['qualified'] ? $referral->referralQualification->qualified_at->timezone(config('app.timezone'))->format('M j, Y · H:i') : \App\Support\Money::formatUsdt($progress['remaining']).' USDT' }}</strong></div>
                         </div>
                         @if (! $progress['qualified'] && $estimatedLevelOneReward !== null)

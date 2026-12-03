@@ -113,6 +113,8 @@ class AdminReferralController extends Controller
             ->with([
                 'beneficiary:id,name,email,customer_id',
                 'qualifiedUser:id,name,email,customer_id',
+                'qualification:qualified_user_id,qualifying_deposit_id,cumulative_usdt_equivalent,earning_threshold_usdt,withdrawal_threshold_usdt,qualified_at,unlock_exchange_request_id,unlocked_at',
+                'triggeringDeposit:id,deposit_id,amount,status,is_demo',
                 'triggeringExchangeRequest:id,request_reference',
                 'triggeringWithdrawal:id,request_reference',
                 'ledgerEntry:id,user_id,source_type,source_id,entry_type,amount,created_at',
@@ -157,7 +159,7 @@ class AdminReferralController extends Controller
         $statusTotals = ReferralCommission::query()
             ->selectRaw('COUNT(*) as total_count')
             ->selectRaw('COALESCE(ROUND(SUM(amount), 2), 0) as total_amount')
-            ->selectRaw('COALESCE(ROUND(SUM(CASE WHEN status = ? THEN amount ELSE 0 END), 2), 0) as pending_amount', ['pending'])
+            ->selectRaw('COALESCE(ROUND(SUM(CASE WHEN status IN (?, ?) THEN amount ELSE 0 END), 2), 0) as pending_amount', ['pending', 'locked'])
             ->selectRaw('COALESCE(ROUND(SUM(CASE WHEN status = ? THEN amount ELSE 0 END), 2), 0) as credited_amount', ['credited'])
             ->selectRaw('COALESCE(ROUND(SUM(CASE WHEN status = ? THEN amount ELSE 0 END), 2), 0) as reversed_amount', ['reversed'])
             ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as pending_count', ['pending'])

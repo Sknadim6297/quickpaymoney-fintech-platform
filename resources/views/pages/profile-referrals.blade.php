@@ -39,7 +39,7 @@
                         <span class="referral-metric-icon"><i class="bi bi-patch-check" aria-hidden="true"></i></span>
                         <span>Qualified</span>
                         <strong>{{ number_format($qualifiedReferrals) }}</strong>
-                        <small>Reached the 500 USDT threshold</small>
+                        <small>Reached the 50 USDT genuine deposit threshold</small>
                     </article>
                     <article class="referral-metric referral-metric-pending">
                         <span class="referral-metric-icon"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span>
@@ -51,7 +51,19 @@
                         <span class="referral-metric-icon"><i class="bi bi-currency-rupee" aria-hidden="true"></i></span>
                         <span>Total commission earned</span>
                         <strong>{{ \App\Support\Money::formatInr($totalEarned) }}</strong>
-                        <small>Credited to your INR wallet</small>
+                        <small>Earned, including locked commissions</small>
+                    </article>
+                    <article class="referral-metric">
+                        <span class="referral-metric-icon"><i class="bi bi-lock-fill" aria-hidden="true"></i></span>
+                        <span>Locked commission</span>
+                        <strong>{{ \App\Support\Money::formatInr($lockedCommission) }}</strong>
+                        <small>Unlocks at 500 USDT eligible sell volume</small>
+                    </article>
+                    <article class="referral-metric">
+                        <span class="referral-metric-icon"><i class="bi bi-wallet2" aria-hidden="true"></i></span>
+                        <span>Available commission</span>
+                        <strong>{{ \App\Support\Money::formatInr($availableCommission) }}</strong>
+                        <small>Spendable in the existing INR wallet</small>
                     </article>
                 </section>
 

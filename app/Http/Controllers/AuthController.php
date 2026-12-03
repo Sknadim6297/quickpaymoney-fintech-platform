@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\Deposit;
 use App\Models\ExchangeRequest;
 use App\Models\ReferralCommissionLevel;
 use App\Models\User;
@@ -295,11 +296,31 @@ class AuthController extends Controller
         $legacyWithdrawalQualification = $referral->referralQualification?->qualifying_withdrawal_id !== null
             && $referral->referralQualification?->qualifying_exchange_request_id === null;
         $eligibleVolume = (string) $activity['eligible_sell_volume'];
-        $threshold = ReferralCommissionService::QUALIFICATION_THRESHOLD_USDT;
+        $threshold = ReferralCommissionService::REFERRAL_WITHDRAWAL_THRESHOLD_USDT;
         $remaining = $referral->referralQualification?->qualifying_exchange_request_id !== null
             || Decimal::compare($eligibleVolume, $threshold, 8) >= 0
             ? '0.00000000'
             : Decimal::subtract($threshold, $eligibleVolume, 8);
+        $earningDepositTotal = (string) (Deposit::query()
+            ->where('user_id', $referral->id)
+            ->where('status', 'approved')
+            ->where('is_demo', false)
+            ->whereHas('ledgerEntries', fn ($ledger) => $ledger
+                ->where('entry_type', 'credit')
+                ->whereColumn('balance_ledger_entries.deposit_id', 'deposits.id'))
+            ->selectRaw('COALESCE(ROUND(SUM(amount), 8), 0) as deposit_total')
+            ->value('deposit_total') ?? '0.00000000');
+        $earningRemaining = Decimal::compare(
+            $earningDepositTotal,
+            ReferralCommissionService::REFERRAL_EARNING_THRESHOLD_USDT,
+            8,
+        ) >= 0
+            ? '0.00000000'
+            : Decimal::subtract(
+                ReferralCommissionService::REFERRAL_EARNING_THRESHOLD_USDT,
+                $earningDepositTotal,
+                8,
+            );
 
         $sells = ExchangeRequest::query()
             ->completedSell()
@@ -322,9 +343,19 @@ class AuthController extends Controller
             ->withQueryString();
         $commissionEarned = (string) ($user->referralCommissions()
             ->where('qualified_user_id', $referral->id)
-            ->where('status', 'credited')
+            ->whereIn('status', ['pending', 'locked', 'credited'])
             ->selectRaw('COALESCE(ROUND(SUM(amount), 2), 0) as total_earned')
             ->value('total_earned') ?? '0.00');
+        $commissionLocked = (string) ($user->referralCommissions()
+            ->where('qualified_user_id', $referral->id)
+            ->where('status', 'locked')
+            ->selectRaw('COALESCE(ROUND(SUM(amount), 2), 0) as total_locked')
+            ->value('total_locked') ?? '0.00');
+        $commissionAvailable = (string) ($user->referralCommissions()
+            ->where('qualified_user_id', $referral->id)
+            ->where('status', 'credited')
+            ->selectRaw('COALESCE(ROUND(SUM(amount), 2), 0) as total_available')
+            ->value('total_available') ?? '0.00');
 
         return view('pages.profile-referral-member', [
             'user' => $user,
@@ -335,12 +366,16 @@ class AuthController extends Controller
             'latestSellAt' => $activity['latest_sell_at'] ? Carbon::parse($activity['latest_sell_at']) : null,
             'threshold' => $threshold,
             'remaining' => $remaining,
+            'earningDepositTotal' => $earningDepositTotal,
+            'earningRemaining' => $earningRemaining,
             'qualified' => $referral->referralQualification !== null,
             'legacyWithdrawalQualification' => $legacyWithdrawalQualification,
             'qualifiedAt' => $qualifiedAt,
             'sells' => $sells,
             'commissions' => $commissions,
             'commissionEarned' => $commissionEarned,
+            'commissionLocked' => $commissionLocked,
+            'commissionAvailable' => $commissionAvailable,
         ]);
     }
 
@@ -383,9 +418,17 @@ class AuthController extends Controller
             ->paginate(10, ['*'], 'commission_page')
             ->withQueryString();
         $totalEarned = (string) ($user->referralCommissions()
-            ->where('status', 'credited')
+            ->whereIn('status', ['locked', 'credited', 'pending'])
             ->selectRaw('COALESCE(ROUND(SUM(amount), 2), 0) as total_earned')
             ->value('total_earned') ?? '0.00');
+        $lockedCommission = (string) ($user->referralCommissions()
+            ->where('status', 'locked')
+            ->selectRaw('COALESCE(ROUND(SUM(amount), 2), 0) as total_locked')
+            ->value('total_locked') ?? '0.00');
+        $availableCommission = (string) ($user->referralCommissions()
+            ->where('status', 'credited')
+            ->selectRaw('COALESCE(ROUND(SUM(amount), 2), 0) as total_available')
+            ->value('total_available') ?? '0.00');
         $estimatedLevelOneReward = ReferralCommissionLevel::query()
             ->where('level', 1)
             ->where('is_active', true)
@@ -396,6 +439,8 @@ class AuthController extends Controller
             'levels',
             'creditedLevels',
             'totalEarned',
+            'lockedCommission',
+            'availableCommission',
             'totalReferrals',
             'qualifiedReferrals',
             'pendingReferrals',
@@ -418,7 +463,7 @@ class AuthController extends Controller
             return [];
         }
 
-        $threshold = ReferralCommissionService::QUALIFICATION_THRESHOLD_USDT;
+        $threshold = ReferralCommissionService::REFERRAL_WITHDRAWAL_THRESHOLD_USDT;
 
         return $referrals->mapWithKeys(function (User $referral) use ($salesSummary, $threshold): array {
             $summary = $salesSummary[(int) $referral->id] ?? [

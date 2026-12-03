@@ -49,7 +49,7 @@
         <div class="admin-table-meta"><span>Showing <strong>{{ $commissions->firstItem() ?? 0 }}–{{ $commissions->lastItem() ?? 0 }}</strong> of <strong>{{ $commissions->total() }}</strong> commissions</span></div>
         <div class="portal-table-wrap admin-table-wrap">
             <table class="portal-table admin-table">
-                <thead><tr><th scope="col">Beneficiary</th><th scope="col">Qualified customer</th><th scope="col">Level</th><th scope="col">Commission</th><th scope="col">Qualified</th><th scope="col">Credited</th><th scope="col">Status</th><th scope="col">Source transaction</th><th scope="col">INR ledger</th></tr></thead>
+                <thead><tr><th scope="col">Beneficiary</th><th scope="col">Referred customer</th><th scope="col">Level</th><th scope="col">Earned commission</th><th scope="col">Deposit qualification</th><th scope="col">Qualified</th><th scope="col">Unlock</th><th scope="col">Status</th><th scope="col">Source transaction</th><th scope="col">INR ledger</th></tr></thead>
                 <tbody>
                     @forelse ($commissions as $commission)
                         <tr>
@@ -57,14 +57,15 @@
                             <td><div class="admin-table-primary">{{ $commission->qualifiedUser?->name ?? 'Customer unavailable' }}</div><div class="admin-table-secondary">{{ $commission->qualifiedUser?->customer_id ?? '—' }}</div></td>
                             <td>Level {{ $commission->level }}</td>
                             <td>{{ \App\Support\Money::formatInr((string) $commission->amount) }}</td>
+                            <td>{{ \App\Support\Money::formatUsdt((string) ($commission->qualification?->cumulative_usdt_equivalent ?? '0')) }} USDT<br><small>{{ $commission->triggeringDeposit?->deposit_id ?? 'Legacy / sell' }}</small></td>
                             <td><time datetime="{{ $commission->qualified_at->toIso8601String() }}">{{ $commission->qualified_at->format('M j, Y · H:i') }}</time></td>
-                            <td>@if ($commission->credited_at)<time datetime="{{ $commission->credited_at->toIso8601String() }}">{{ $commission->credited_at->format('M j, Y · H:i') }}</time>@else — @endif</td>
-                            <td><span class="portal-badge {{ $commission->status }}"><span class="admin-badge-dot"></span>{{ ucfirst($commission->status) }}</span></td>
-                            <td>{{ $commission->triggeringExchangeRequest?->request_reference ?? $commission->triggeringWithdrawal?->request_reference ?? '—' }}</td>
+                            <td>@if ($commission->unlocked_at)<time datetime="{{ $commission->unlocked_at->toIso8601String() }}">{{ $commission->unlocked_at->format('M j, Y · H:i') }}</time>@elseif ($commission->status === 'locked')<span>Locked</span>@else — @endif</td>
+                            <td><span class="portal-badge {{ $commission->status }}"><span class="admin-badge-dot"></span>{{ match($commission->status) {'locked'=>'Locked','credited'=>'Unlocked / available','withdrawn'=>'Withdrawn',default=>ucfirst($commission->status)} }}</span></td>
+                            <td>{{ $commission->triggeringDeposit?->deposit_id ?? ($commission->triggeringExchangeRequest?->request_reference ?? $commission->triggeringWithdrawal?->request_reference ?? '—') }}</td>
                             <td>@if ($commission->ledgerEntry)<span class="admin-id">#{{ $commission->ledgerEntry->id }}</span><small>{{ \App\Support\Money::formatInr((string) $commission->ledgerEntry->amount) }} credit</small>@else — @endif</td>
                         </tr>
                     @empty
-                        <tr><td colspan="9"><div class="admin-empty-state"><span><i class="bi bi-inbox" aria-hidden="true"></i></span><strong>No referral commissions found</strong><p>Commission records matching these filters will appear here.</p></div></td></tr>
+                        <tr><td colspan="10"><div class="admin-empty-state"><span><i class="bi bi-inbox" aria-hidden="true"></i></span><strong>No referral commissions found</strong><p>Commission records matching these filters will appear here.</p></div></td></tr>
                     @endforelse
                 </tbody>
             </table>

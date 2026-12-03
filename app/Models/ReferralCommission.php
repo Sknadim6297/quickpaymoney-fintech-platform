@@ -8,7 +8,7 @@ use LogicException;
 
 class ReferralCommission extends Model
 {
-    public const STATUSES = ['pending', 'credited', 'reversed'];
+    public const STATUSES = ['pending', 'locked', 'credited', 'reversed', 'withdrawn'];
 
     protected $fillable = [
         'referral_qualification_id',
@@ -20,10 +20,14 @@ class ReferralCommission extends Model
         'configuration_snapshot',
         'triggering_withdrawal_id',
         'triggering_exchange_request_id',
+        'triggering_deposit_id',
         'ledger_entry_id',
         'status',
         'qualified_at',
         'credited_at',
+        'locked_at',
+        'unlocked_at',
+        'withdrawn_at',
     ];
 
     protected function casts(): array
@@ -34,6 +38,9 @@ class ReferralCommission extends Model
             'configuration_snapshot' => 'array',
             'qualified_at' => 'datetime',
             'credited_at' => 'datetime',
+            'locked_at' => 'datetime',
+            'unlocked_at' => 'datetime',
+            'withdrawn_at' => 'datetime',
         ];
     }
 
@@ -49,7 +56,7 @@ class ReferralCommission extends Model
                 'amount',
                 'configuration_snapshot',
                 'triggering_withdrawal_id',
-                'triggering_exchange_request_id',
+                'triggering_deposit_id',
                 'qualified_at',
             ] as $attribute) {
                 if ($commission->isDirty($attribute)) {
@@ -60,6 +67,10 @@ class ReferralCommission extends Model
             if ($commission->isDirty('ledger_entry_id')
                 && $commission->getRawOriginal('ledger_entry_id') !== null) {
                 throw new LogicException('A referral commission ledger link cannot be changed once recorded.');
+            }
+            if ($commission->isDirty('triggering_exchange_request_id')
+                && $commission->getRawOriginal('triggering_exchange_request_id') !== null) {
+                throw new LogicException('A referral commission unlock exchange cannot be changed once recorded.');
             }
         });
 
@@ -94,6 +105,11 @@ class ReferralCommission extends Model
     public function triggeringExchangeRequest(): BelongsTo
     {
         return $this->belongsTo(ExchangeRequest::class, 'triggering_exchange_request_id');
+    }
+
+    public function triggeringDeposit(): BelongsTo
+    {
+        return $this->belongsTo(Deposit::class, 'triggering_deposit_id');
     }
 
     public function ledgerEntry(): BelongsTo

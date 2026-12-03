@@ -7,6 +7,7 @@ use App\Models\BalanceLedgerEntry;
 use App\Models\DemoUsdtLedgerEntry;
 use App\Models\Deposit;
 use App\Models\User;
+use App\Services\ReferralCommissionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -66,13 +67,17 @@ class AdminDepositController extends Controller
         ]);
     }
 
-    public function update(Request $request, Deposit $deposit): RedirectResponse
+    public function update(
+        Request $request,
+        Deposit $deposit,
+        ReferralCommissionService $referralCommissions,
+    ): RedirectResponse
     {
         $validated = $request->validate(['status' => ['required', Rule::in(['approved', 'rejected'])]]);
         $admin = $request->user('admin');
         $alreadyResolved = false;
 
-        DB::transaction(function () use ($request, $deposit, $validated, $admin, &$alreadyResolved): void {
+        DB::transaction(function () use ($request, $deposit, $validated, $admin, &$alreadyResolved, $referralCommissions): void {
             $locked = Deposit::query()->whereKey($deposit->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status !== 'pending') {
@@ -134,6 +139,10 @@ class AdminDepositController extends Controller
                 'reviewed_by_user_id' => $admin->id,
                 'reviewed_at' => now(),
             ])->save();
+
+            if ($validated['status'] === 'approved' && ! $locked->is_demo) {
+                $referralCommissions->processApprovedDeposit($locked->fresh());
+            }
 
             AuditLog::create([
                 'actor_user_id' => $admin->id,

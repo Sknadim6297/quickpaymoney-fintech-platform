@@ -42,7 +42,12 @@
                     <article class="referral-metric">
                         <span>Commission earned</span>
                         <strong>{{ \App\Support\Money::formatInr($commissionEarned) }}</strong>
-                        <small>Credited to your INR wallet</small>
+                        <small>Locked {{ \App\Support\Money::formatInr($commissionLocked) }} · Available {{ \App\Support\Money::formatInr($commissionAvailable) }}</small>
+                    </article>
+                    <article class="referral-metric">
+                        <span>Genuine approved deposits</span>
+                        <strong>{{ \App\Support\Money::formatUsdt($earningDepositTotal) }} USDT</strong>
+                        <small>{{ $earningRemaining === '0.00000000' ? '50 USDT earning requirement qualified' : \App\Support\Money::formatUsdt($earningRemaining).' USDT remaining to qualify' }}</small>
                     </article>
                     <article class="referral-metric">
                         <span>Latest completed sell</span>
@@ -52,14 +57,22 @@
                 </section>
 
                 <section class="referral-member-progress" aria-label="Qualification progress">
+                    <div class="referral-progress-values">
+                        <div><span>Deposit earning qualification</span><strong>{{ \App\Support\Money::formatUsdt($earningDepositTotal) }} / 50 USDT</strong></div>
+                        <div><span>Deposit remaining</span><strong>{{ \App\Support\Money::formatUsdt($earningRemaining) }} USDT</strong></div>
+                    </div>
+                    <progress class="referral-progress-bar" max="50" value="{{ \App\Support\Decimal::compare($earningDepositTotal, '50.00000000', 8) >= 0 ? '50' : $earningDepositTotal }}" aria-label="Deposit earning qualification">{{ $earningDepositTotal }} / 50 USDT</progress>
                     @if ($legacyWithdrawalQualification)
                         <p class="referral-progress-note">This member qualified under the previous completed-withdrawal rule. That historical qualification and its commissions are preserved; no sell history has been credited retroactively.</p>
                     @else
                         <div class="referral-progress-values">
-                            <div><span>Qualification progress</span><strong>{{ \App\Support\Money::formatUsdt($eligibleSellVolume) }} / {{ \App\Support\Money::formatUsdt($threshold) }} USDT</strong></div>
-                            <div><span>Remaining</span><strong>{{ \App\Support\Money::formatUsdt($remaining) }} USDT</strong></div>
+                            <div><span>Withdrawal unlock progress</span><strong>{{ \App\Support\Money::formatUsdt($eligibleSellVolume) }} / {{ \App\Support\Money::formatUsdt($threshold) }} USDT</strong></div>
+                            <div><span>Remaining eligible sell volume</span><strong>{{ \App\Support\Money::formatUsdt($remaining) }} USDT</strong></div>
                         </div>
-                        <progress class="referral-progress-bar" max="500" value="{{ \App\Support\Decimal::compare($eligibleSellVolume, $threshold, 8) >= 0 ? '500' : $eligibleSellVolume }}" aria-label="Referral qualification progress">{{ $eligibleSellVolume }} / 500 USDT</progress>
+                        <progress class="referral-progress-bar" max="500" value="{{ \App\Support\Decimal::compare($eligibleSellVolume, $threshold, 8) >= 0 ? '500' : $eligibleSellVolume }}" aria-label="Referral commission withdrawal unlock progress">{{ $eligibleSellVolume }} / 500 USDT</progress>
+                        @if ($commissionLocked !== '0.00')
+                            <p class="referral-progress-note">Earned commission is locked until this referred member reaches 500 USDT in cumulative eligible completed sells. The resulting INR cannot be withdrawn or transferred early.</p>
+                        @endif
                     @endif
                     @if ($qualified && ! $legacyWithdrawalQualification)
                         <p class="referral-progress-note">Qualified on {{ $qualifiedAt?->timezone(config('app.timezone'))->format('M j, Y · H:i') }}. Qualification is immutable.</p>
