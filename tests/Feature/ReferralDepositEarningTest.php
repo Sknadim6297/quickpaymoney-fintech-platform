@@ -176,15 +176,9 @@ class ReferralDepositEarningTest extends TestCase
             ->assertSee('₹1,500.00')
             ->assertSee('Includes ₹1,500.00 locked')
             ->assertSee('Withdrawable ₹0.00')
-            ->assertSee('Referral Earnings')
-            ->assertSee('Total Referral Earnings')
-            ->assertSee('Locked Referral Commission')
-            ->assertSee('Available Referral Commission')
-            ->assertSee('Withdrawal Unlock Progress')
-            ->assertSee('100 / 500 USDT (20%)')
-            ->assertSee('Remaining Eligible Sell Volume')
-            ->assertSee('400 USDT')
-            ->assertSee('shown in your INR balance, but it cannot be withdrawn')
+            ->assertDontSee('Referral Earnings')
+            ->assertDontSee('Total Referral Earnings')
+            ->assertDontSee('Withdrawal Unlock Progress')
             ->assertSee('disabled', false);
 
         $this->get(route('profile.referrals'))

@@ -577,10 +577,19 @@ class WalletTest extends TestCase
             ->assertDontSee('Estimated INR Equivalent')
             ->assertDontSee('Withdrawals are not currently supported');
 
-        $css = file_get_contents(public_path('assets/css/wallet.css'));
+        $css = file_get_contents(public_path('assets/css/member-wallet.css'));
         $this->assertStringContainsString('width: calc(100% - 24px)', $css);
         $this->assertStringContainsString('max-width: 430px', $css);
+        $this->assertStringContainsString('a.wallet-history-nav-item', $css);
+        $this->assertStringContainsString('@media (max-width: 320px)', $css);
         $this->assertStringContainsString('grid-template-columns: minmax(0, 1fr)', file_get_contents(public_path('assets/css/profile-dashboard.css')));
+
+        $response = $this->get(route('wallet'))->assertOk();
+        $versionedCss = versioned_asset('assets/css/member-wallet.css');
+        $this->assertStringContainsString('assets/css/member-wallet.css?v=', $versionedCss);
+        $response->assertSee($versionedCss, false);
+        $response->assertDontSee('assets/css/wallet.css', false);
+        $this->assertFileDoesNotExist(public_path('assets/css/wallet.css'));
     }
 
     private function deposit(User $user, string $amount, string $reference): Deposit

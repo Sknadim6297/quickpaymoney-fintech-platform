@@ -7,11 +7,11 @@
 @endsection
 
 @section('styles')
-    <link href="{{ asset('assets/css/index.css') }}" rel="stylesheet">
-    <link href="{{ asset('assets/css/portal.css') }}" rel="stylesheet">
-    <link href="{{ asset('assets/css/profile-dashboard.css') }}" rel="stylesheet">
-    <link href="{{ asset('assets/css/wallet.css') }}" rel="stylesheet">
-    <link href="{{ asset('assets/css/style.css') }}" rel="stylesheet">
+    <link href="{{ versioned_asset('assets/css/index.css') }}" rel="stylesheet">
+    <link href="{{ versioned_asset('assets/css/portal.css') }}" rel="stylesheet">
+    <link href="{{ versioned_asset('assets/css/profile-dashboard.css') }}" rel="stylesheet">
+    <link href="{{ versioned_asset('assets/css/style.css') }}" rel="stylesheet">
+    <link href="{{ versioned_asset('assets/css/member-wallet.css') }}" rel="stylesheet">
 @endsection
 
 @section('content')
