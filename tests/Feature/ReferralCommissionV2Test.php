@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\ReferralCommissionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -156,6 +157,40 @@ class ReferralCommissionV2Test extends TestCase
         $this->assertSame(1, $levelOne->referralCommissions()->where('policy_version', 'v2-proportional-sell')->count());
         $this->assertSame(2, ReferralSellAccrual::query()->where('triggering_exchange_request_id', $exchange->id)->count());
         $this->assertSame(0, $levelTwo->referralCommissions()->where('policy_version', 'v2-proportional-sell')->count());
+    }
+
+    public function test_v2_exchange_level_duplicate_is_rejected_by_the_database_unique_index(): void
+    {
+        [, , , $member] = $this->referralChain();
+        $exchange = $this->completedExchange($member, '100.00000000', '10600.00');
+        $this->processSell($exchange);
+        $commission = ReferralCommission::query()
+            ->where('triggering_exchange_request_id', $exchange->id)
+            ->where('policy_version', ReferralCommissionService::REFERRAL_V2_POLICY_VERSION)
+            ->firstOrFail();
+
+        $this->assertTrue(Schema::hasIndex('referral_commissions', 'referral_commissions_v2_accrual_unique'));
+        $this->expectException(\Illuminate\Database\QueryException::class);
+        DB::table('referral_commissions')->insert([
+            'referral_qualification_id' => $commission->referral_qualification_id,
+            'referral_commission_level_id' => $commission->referral_commission_level_id,
+            'beneficiary_user_id' => $commission->beneficiary_user_id,
+            'qualified_user_id' => $commission->qualified_user_id,
+            'level' => $commission->level,
+            'amount' => $commission->amount,
+            'configuration_snapshot' => json_encode($commission->configuration_snapshot),
+            'policy_version' => ReferralCommissionService::REFERRAL_V2_POLICY_VERSION,
+            'eligible_sell_usdt' => $commission->eligible_sell_usdt,
+            'cumulative_eligible_sell_usdt' => $commission->cumulative_eligible_sell_usdt,
+            'configured_amount_per_1000_usdt' => $commission->configured_amount_per_1000_usdt,
+            'configured_rate_per_usdt' => $commission->configured_rate_per_usdt,
+            'triggering_exchange_request_id' => $exchange->id,
+            'status' => $commission->status,
+            'qualified_at' => $commission->qualified_at,
+            'ledger_entry_id' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     public function test_admin_configured_rate_is_applied_as_per_1000_usdt(): void

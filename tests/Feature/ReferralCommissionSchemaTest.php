@@ -10,6 +10,8 @@ use App\Models\User;
 use App\Models\WithdrawalRequest;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use LogicException;
 use Tests\TestCase;
@@ -113,6 +115,84 @@ class ReferralCommissionSchemaTest extends TestCase
         $this->assertNotSame($first->id, $second->id);
         $this->assertSame('legacy', $first->policy_version);
         $this->assertSame('v2-proportional-sell', $second->policy_version);
+    }
+
+    public function test_legacy_commission_uniqueness_survives_a_nullable_policy_version(): void
+    {
+        $customer = User::factory()->create();
+        $beneficiary = User::factory()->create();
+        $withdrawal = $this->withdrawalFor($customer);
+        $qualification = $this->qualificationFor($customer, $withdrawal);
+        $commission = $this->commissionFor($qualification, $customer, $beneficiary, $withdrawal);
+
+        DB::table('referral_commissions')->where('id', $commission->id)->update(['policy_version' => null]);
+
+        $original = DB::table('referral_commissions')
+            ->select([
+                'referral_qualification_id',
+                'referral_commission_level_id',
+                'beneficiary_user_id',
+                'qualified_user_id',
+                'level',
+                'amount',
+                'configuration_snapshot',
+                'triggering_withdrawal_id',
+                'ledger_entry_id',
+                'status',
+                'qualified_at',
+                'credited_at',
+                'created_at',
+                'updated_at',
+            ])
+            ->where('id', $commission->id)
+            ->first();
+
+        $this->expectException(QueryException::class);
+        DB::table('referral_commissions')->insert([
+            ...((array) $original),
+            'ledger_entry_id' => null,
+            'policy_version' => null,
+        ]);
+    }
+
+    public function test_referral_v2_migrations_can_be_retried_after_indexes_are_partially_added(): void
+    {
+        Schema::table('referral_commissions', function ($table): void {
+            $table->dropIndex('referral_commissions_v2_member_index');
+        });
+        Schema::table('referral_qualifications', function ($table): void {
+            $table->dropUnique('referral_qualifications_member_policy_unique');
+        });
+
+        $commissionMigration = require database_path('migrations/2026_12_04_100000_add_referral_commission_v2_incremental_accrual.php');
+        $qualificationMigration = require database_path('migrations/2026_12_04_110000_add_referral_qualification_policy_version.php');
+        $commissionMigration->up();
+        $qualificationMigration->up();
+        $commissionMigration->up();
+        $qualificationMigration->up();
+
+        $this->assertTrue(Schema::hasIndex('referral_commissions', 'referral_commissions_v2_member_index'));
+        $this->assertTrue(Schema::hasIndex('referral_qualifications', 'referral_qualifications_member_policy_unique'));
+    }
+
+    public function test_commission_migration_rollback_guard_uses_the_actual_v2_policy_value(): void
+    {
+        $customer = User::factory()->create();
+        $beneficiary = User::factory()->create();
+        $qualification = $this->qualificationFor($customer, $this->withdrawalFor($customer));
+        $commission = $this->commissionFor(
+            $qualification,
+            $customer,
+            $beneficiary,
+            $this->withdrawalFor($customer),
+        );
+        DB::table('referral_commissions')
+            ->where('id', $commission->id)
+            ->update(['policy_version' => 'v2-proportional-sell']);
+        $migration = require database_path('migrations/2026_12_04_100000_add_referral_commission_v2_incremental_accrual.php');
+
+        $this->expectException(\RuntimeException::class);
+        $migration->down();
     }
 
     public function test_commission_and_level_records_cannot_be_deleted_through_models(): void
