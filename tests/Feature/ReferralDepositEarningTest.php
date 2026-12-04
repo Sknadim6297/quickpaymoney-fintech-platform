@@ -154,6 +154,49 @@ class ReferralDepositEarningTest extends TestCase
         $this->assertSame('0.00', $levelOne->fresh()->inr_balance);
     }
 
+    public function test_wallet_and_referral_dashboard_show_consistent_locked_commission_progress(): void
+    {
+        [$levelOne, , , $member] = $this->fourLevelChain();
+        $this->processDeposit($this->approvedDeposit($member, '100.00000000'));
+        $this->processExchange($this->completedExchange($member, '100.00000000', '10600.00'));
+
+        $summary = app(ReferralCommissionService::class)->beneficiaryEarningsSummary($levelOne->fresh());
+        $this->assertSame('1500.00', $summary['total_earned']);
+        $this->assertSame('1500.00', $summary['locked_commission']);
+        $this->assertSame('0.00', $summary['available_commission']);
+        $this->assertSame('100.00000000', $summary['unlock_progress_usdt']);
+        $this->assertSame('400.00000000', $summary['unlock_remaining_usdt']);
+        $this->assertSame(20, $summary['unlock_progress_percent']);
+        $this->assertTrue($summary['has_locked_commission']);
+
+        $this->actingAs($levelOne, 'web')
+            ->get(route('wallet'))
+            ->assertOk()
+            ->assertSee('Referral Earnings')
+            ->assertSee('Total Referral Earnings')
+            ->assertSee('₹1,500.00')
+            ->assertSee('Locked Referral Commission')
+            ->assertSee('Available Referral Commission')
+            ->assertSee('₹0.00')
+            ->assertSee('Withdrawal Unlock Progress')
+            ->assertSee('100 / 500 USDT (20%)')
+            ->assertSee('Remaining Eligible Sell Volume')
+            ->assertSee('400 USDT')
+            ->assertSee('not included in your spendable INR balance')
+            ->assertSee('disabled', false);
+
+        $this->get(route('profile.referrals'))
+            ->assertOk()
+            ->assertSee('Total commission earned')
+            ->assertSee('₹1,500.00')
+            ->assertSee('Locked commission')
+            ->assertSee('Available commission')
+            ->assertSee('₹0.00');
+
+        $this->assertSame('0.00', $levelOne->fresh()->inr_balance);
+        $this->assertSame(0, \App\Models\WithdrawalRequest::query()->where('user_id', $levelOne->id)->count());
+    }
+
     private function chain(): array
     {
         $levelOne = User::factory()->create();

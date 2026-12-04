@@ -39,8 +39,130 @@
     color: #55d38a;
 }
 
+.wallet-referral-earnings {
+    margin-top: 16px;
+    padding: 15px;
+    border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.wallet-referral-earnings .wallet-section-heading {
+    margin-bottom: 12px;
+}
+
+.wallet-referral-metrics {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+}
+
+.wallet-referral-metric {
+    display: grid;
+    gap: 4px;
+    padding: 12px 13px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(17, 24, 39, 0.55);
+}
+
+.wallet-referral-metric span {
+    color: #aeb3bd;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.wallet-referral-metric strong {
+    color: #fff;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.wallet-referral-metric-locked {
+    border-color: rgba(255, 176, 32, 0.28);
+    background: rgba(255, 176, 32, 0.08);
+}
+
+.wallet-referral-metric-locked strong {
+    color: #ffc857;
+}
+
+.wallet-referral-unlock {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.wallet-referral-unlock-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.wallet-referral-unlock-row span {
+    color: #aeb3bd;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.wallet-referral-unlock-row strong {
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: right;
+}
+
+.wallet-referral-progress {
+    width: 100%;
+    height: 10px;
+    border: 0;
+    border-radius: 999px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.wallet-referral-progress::-webkit-progress-bar {
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 999px;
+}
+
+.wallet-referral-progress::-webkit-progress-value {
+    background: linear-gradient(90deg, #ffd000, #55d38a);
+    border-radius: 999px;
+}
+
+.wallet-referral-progress::-moz-progress-bar {
+    background: linear-gradient(90deg, #ffd000, #55d38a);
+    border-radius: 999px;
+}
+
+.wallet-referral-dashboard-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 12px;
+    color: #ffd000;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.wallet-referral-dashboard-link:hover,
+.wallet-referral-dashboard-link:focus-visible {
+    color: #ffe566;
+}
+
 .wallet-primary-actions {
     margin-top: 14px;
+}
+
+@media (min-width: 420px) {
+    .wallet-referral-metrics {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
 }
 
 .wallet-withdraw-action {

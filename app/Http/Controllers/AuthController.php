@@ -267,20 +267,20 @@ class AuthController extends Controller
         return view('pages.profile-exchanges', compact('user', 'exchanges', 'hasFilters'));
     }
 
-    public function referrals(Request $request): View
+    public function referrals(Request $request, ReferralCommissionService $referralCommissions): View
     {
         $user = $request->user('web');
         abort_unless($user?->role === 'user', 403);
 
-        return $this->referralDashboard($user);
+        return $this->referralDashboard($user, $referralCommissions);
     }
 
-    public function referralHistory(Request $request): View
+    public function referralHistory(Request $request, ReferralCommissionService $referralCommissions): View
     {
         $user = $request->user('web');
         abort_unless($user?->role === 'user', 403);
 
-        return $this->referralDashboard($user);
+        return $this->referralDashboard($user, $referralCommissions);
     }
 
     public function referralMember(Request $request, User $referral): View
@@ -379,7 +379,7 @@ class AuthController extends Controller
         ]);
     }
 
-    private function referralDashboard(User $user): View
+    private function referralDashboard(User $user, ReferralCommissionService $referralCommissions): View
     {
         $levels = ReferralCommissionLevel::query()
             ->orderBy('level')
@@ -417,18 +417,10 @@ class AuthController extends Controller
             ->orderByDesc('id')
             ->paginate(10, ['*'], 'commission_page')
             ->withQueryString();
-        $totalEarned = (string) ($user->referralCommissions()
-            ->whereIn('status', ['locked', 'credited', 'pending'])
-            ->selectRaw('COALESCE(ROUND(SUM(amount), 2), 0) as total_earned')
-            ->value('total_earned') ?? '0.00');
-        $lockedCommission = (string) ($user->referralCommissions()
-            ->where('status', 'locked')
-            ->selectRaw('COALESCE(ROUND(SUM(amount), 2), 0) as total_locked')
-            ->value('total_locked') ?? '0.00');
-        $availableCommission = (string) ($user->referralCommissions()
-            ->where('status', 'credited')
-            ->selectRaw('COALESCE(ROUND(SUM(amount), 2), 0) as total_available')
-            ->value('total_available') ?? '0.00');
+        $referralEarnings = $referralCommissions->beneficiaryEarningsSummary($user);
+        $totalEarned = $referralEarnings['total_earned'];
+        $lockedCommission = $referralEarnings['locked_commission'];
+        $availableCommission = $referralEarnings['available_commission'];
         $estimatedLevelOneReward = ReferralCommissionLevel::query()
             ->where('level', 1)
             ->where('is_active', true)

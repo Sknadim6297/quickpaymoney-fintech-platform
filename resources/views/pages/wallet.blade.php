@@ -41,6 +41,49 @@
                 @endif
             </section>
 
+            <section class="wallet-referral-earnings" aria-labelledby="wallet-referral-earnings-title">
+                <header class="wallet-section-heading">
+                    <h2 id="wallet-referral-earnings-title"><i class="bi bi-people-fill" aria-hidden="true"></i> Referral Earnings</h2>
+                </header>
+                <div class="wallet-referral-metrics" aria-label="Referral commission summary">
+                    <article class="wallet-referral-metric">
+                        <span>Total Referral Earnings</span>
+                        <strong>{{ \App\Support\Money::formatInr($referralEarnings['total_earned']) }}</strong>
+                    </article>
+                    <article class="wallet-referral-metric wallet-referral-metric-locked">
+                        <span>Locked Referral Commission</span>
+                        <strong>{{ \App\Support\Money::formatInr($referralEarnings['locked_commission']) }}</strong>
+                    </article>
+                    <article class="wallet-referral-metric">
+                        <span>Available Referral Commission</span>
+                        <strong>{{ \App\Support\Money::formatInr($referralEarnings['available_commission']) }}</strong>
+                    </article>
+                </div>
+                <div class="wallet-referral-unlock" aria-label="Withdrawal unlock progress">
+                    <div class="wallet-referral-unlock-row">
+                        <span>Withdrawal Unlock Progress</span>
+                        <strong>{{ \App\Support\Money::formatUsdt($referralEarnings['unlock_progress_usdt']) }} / {{ \App\Support\Money::formatUsdt($referralEarnings['unlock_threshold_usdt']) }} USDT ({{ $referralEarnings['unlock_progress_percent'] }}%)</strong>
+                    </div>
+                    <progress
+                        class="wallet-referral-progress"
+                        max="{{ $referralEarnings['unlock_threshold_usdt'] }}"
+                        value="{{ $referralEarnings['unlock_progress_usdt'] }}"
+                        aria-label="Referral commission unlock progress"
+                    >{{ \App\Support\Money::formatUsdt($referralEarnings['unlock_progress_usdt']) }} / {{ \App\Support\Money::formatUsdt($referralEarnings['unlock_threshold_usdt']) }} USDT</progress>
+                    <div class="wallet-referral-unlock-row">
+                        <span>Remaining Eligible Sell Volume</span>
+                        <strong>{{ \App\Support\Money::formatUsdt($referralEarnings['unlock_remaining_usdt']) }} USDT</strong>
+                    </div>
+                    @if ($referralEarnings['has_locked_commission'])
+                        <p class="wallet-inline-notice">Locked referral commission is not included in your spendable INR balance and cannot be withdrawn until unlock progress reaches 500 USDT.</p>
+                    @endif
+                </div>
+                <a class="wallet-referral-dashboard-link" href="{{ route('profile.referrals') }}">
+                    <span>Open Referral Dashboard</span>
+                    <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                </a>
+            </section>
+
             <div class="profile-primary-actions wallet-primary-actions">
                 <a class="profile-action-button profile-bank-action" href="{{ route('deposit.create') }}">
                     <i class="bi bi-plus-circle" aria-hidden="true"></i><span>Add Funds</span><i class="bi bi-arrow-right" aria-hidden="true"></i>

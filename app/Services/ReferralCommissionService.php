@@ -39,6 +39,91 @@ class ReferralCommissionService
         return (string) $rate;
     }
 
+    /**
+     * Sponsor/beneficiary referral earnings and withdrawal-unlock progress for wallet/dashboard UI.
+     *
+     * Locked commissions never modify spendable INR (`users.inr_balance`). Unlock progress is based on
+     * eligible completed sell volume of referred members who currently hold locked commissions for this user.
+     *
+     * @return array{
+     *     total_earned: string,
+     *     locked_commission: string,
+     *     available_commission: string,
+     *     unlock_threshold_usdt: string,
+     *     unlock_progress_usdt: string,
+     *     unlock_remaining_usdt: string,
+     *     unlock_progress_percent: int,
+     *     has_locked_commission: bool
+     * }
+     */
+    public function beneficiaryEarningsSummary(User $beneficiary): array
+    {
+        $totalEarned = $this->formatInrTotal($beneficiary->referralCommissions()
+            ->whereIn('status', ['locked', 'credited', 'pending'])
+            ->selectRaw('COALESCE(SUM(amount), 0) as total_earned')
+            ->value('total_earned'));
+        $lockedCommission = $this->formatInrTotal($beneficiary->referralCommissions()
+            ->where('status', 'locked')
+            ->selectRaw('COALESCE(SUM(amount), 0) as total_locked')
+            ->value('total_locked'));
+        $availableCommission = $this->formatInrTotal($beneficiary->referralCommissions()
+            ->where('status', 'credited')
+            ->selectRaw('COALESCE(SUM(amount), 0) as total_available')
+            ->value('total_available'));
+
+        $threshold = self::REFERRAL_WITHDRAWAL_THRESHOLD_USDT;
+        $lockingMemberIds = $beneficiary->referralCommissions()
+            ->where('status', 'locked')
+            ->distinct()
+            ->pluck('qualified_user_id')
+            ->map(fn ($id): int => (int) $id)
+            ->filter(fn (int $id): bool => $id > 0)
+            ->values()
+            ->all();
+
+        $progressUsdt = '0.00000000';
+        if ($lockingMemberIds !== []) {
+            $eligibleVolumes = ExchangeRequest::query()
+                ->completedSell()
+                ->whereIn('user_id', $lockingMemberIds)
+                ->whereNotNull('referral_eligible_at')
+                ->groupBy('user_id')
+                ->selectRaw('user_id')
+                ->selectRaw('COALESCE(SUM(usdt_amount), 0) as eligible_sell_volume')
+                ->pluck('eligible_sell_volume', 'user_id');
+
+            foreach ($lockingMemberIds as $memberId) {
+                $memberVolume = $this->formatUsdtTotal($eligibleVolumes[$memberId] ?? '0');
+                if (Decimal::compare($memberVolume, $progressUsdt, 8) > 0) {
+                    $progressUsdt = $memberVolume;
+                }
+            }
+        } elseif (Decimal::compare($availableCommission, '0.00', 2) > 0) {
+            $progressUsdt = $threshold;
+        }
+
+        $progressUsdt = $this->formatUsdtTotal($progressUsdt);
+        if (Decimal::compare($progressUsdt, $threshold, 8) >= 0) {
+            $progressUsdt = $threshold;
+            $remainingUsdt = '0.00000000';
+            $percent = 100;
+        } else {
+            $remainingUsdt = Decimal::subtract($threshold, $progressUsdt, 8);
+            $percent = (int) round((float) Decimal::divideToScale($progressUsdt, $threshold, 8, 8, 8) * 100);
+        }
+
+        return [
+            'total_earned' => $totalEarned,
+            'locked_commission' => $lockedCommission,
+            'available_commission' => $availableCommission,
+            'unlock_threshold_usdt' => $threshold,
+            'unlock_progress_usdt' => $progressUsdt,
+            'unlock_remaining_usdt' => $remainingUsdt,
+            'unlock_progress_percent' => max(0, min(100, $percent)),
+            'has_locked_commission' => Decimal::compare($lockedCommission, '0.00', 2) > 0,
+        ];
+    }
+
     public function processCompletedSell(ExchangeRequest $exchange): void
     {
         if (DB::transactionLevel() === 0) {
@@ -263,6 +348,28 @@ class ReferralCommissionService
                 return;
             }
         }
+    }
+
+    private function formatInrTotal(mixed $amount): string
+    {
+        return $this->formatScaledTotal($amount, 2);
+    }
+
+    private function formatUsdtTotal(mixed $amount): string
+    {
+        return $this->formatScaledTotal($amount, 8);
+    }
+
+    private function formatScaledTotal(mixed $amount, int $scale): string
+    {
+        $value = is_numeric($amount) ? (string) $amount : '0';
+        if (! str_contains($value, '.')) {
+            return $value.'.'.str_repeat('0', $scale);
+        }
+
+        [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '');
+
+        return $whole.'.'.str_pad(substr($fraction, 0, $scale), $scale, '0');
     }
 
     private function unlockCommissions(

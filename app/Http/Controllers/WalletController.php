@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Deposit;
 use App\Models\WithdrawalRequest;
+use App\Services\ReferralCommissionService;
 use App\Support\Decimal;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -11,16 +12,18 @@ use Illuminate\View\View;
 
 class WalletController extends Controller
 {
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request, ReferralCommissionService $referralCommissions): View
     {
         $user = $request->user('web');
         abort_unless($user?->role === 'user', 403);
 
         $canWithdraw = Decimal::compare((string) $user->inr_balance, '0', 2) > 0;
+        $referralEarnings = $referralCommissions->beneficiaryEarningsSummary($user);
 
         return view('pages.wallet', [
             'user' => $user,
             'canWithdraw' => $canWithdraw,
+            'referralEarnings' => $referralEarnings,
         ]);
     }
 
