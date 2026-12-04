@@ -17,12 +17,16 @@ class WalletController extends Controller
         $user = $request->user('web');
         abort_unless($user?->role === 'user', 403);
 
-        $canWithdraw = Decimal::compare((string) $user->inr_balance, '0', 2) > 0;
+        $spendableInr = (string) $user->inr_balance;
+        $canWithdraw = Decimal::compare($spendableInr, '0', 2) > 0;
         $referralEarnings = $referralCommissions->beneficiaryEarningsSummary($user);
+        $displayedInrBalance = Decimal::add($spendableInr, $referralEarnings['locked_commission'], 2);
 
         return view('pages.wallet', [
             'user' => $user,
             'canWithdraw' => $canWithdraw,
+            'spendableInr' => $spendableInr,
+            'displayedInrBalance' => $displayedInrBalance,
             'referralEarnings' => $referralEarnings,
         ]);
     }

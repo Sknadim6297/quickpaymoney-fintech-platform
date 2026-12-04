@@ -30,7 +30,10 @@
                 <article class="profile-balance-card wallet-balance-card wallet-inr-card">
                     <span class="profile-balance-icon"><i class="bi bi-currency-rupee" aria-hidden="true"></i></span>
                     <span class="profile-balance-label">INR Balance</span>
-                    <strong>{{ \App\Support\Money::formatInr((string) $user->inr_balance) }}</strong>
+                    <strong>{{ \App\Support\Money::formatInr($displayedInrBalance) }}</strong>
+                    @if ($referralEarnings['has_locked_commission'])
+                        <small class="wallet-balance-note">Includes {{ \App\Support\Money::formatInr($referralEarnings['locked_commission']) }} locked · Withdrawable {{ \App\Support\Money::formatInr($spendableInr) }}</small>
+                    @endif
                 </article>
                 @if ((float) $user->demo_usdt_balance > 0)
                     <article class="profile-balance-card wallet-balance-card">
@@ -75,7 +78,7 @@
                         <strong>{{ \App\Support\Money::formatUsdt($referralEarnings['unlock_remaining_usdt']) }} USDT</strong>
                     </div>
                     @if ($referralEarnings['has_locked_commission'])
-                        <p class="wallet-inline-notice">Locked referral commission is not included in your spendable INR balance and cannot be withdrawn until unlock progress reaches 500 USDT.</p>
+                        <p class="wallet-inline-notice">Locked referral commission is shown in your INR balance, but it cannot be withdrawn until unlock progress reaches 500 USDT.</p>
                     @endif
                 </div>
                 <a class="wallet-referral-dashboard-link" href="{{ route('profile.referrals') }}">
@@ -96,7 +99,11 @@
                     <button class="profile-action-button wallet-disabled-action" type="button" disabled>
                         <i class="bi bi-bank" aria-hidden="true"></i><span>Withdraw INR</span><i class="bi bi-arrow-right" aria-hidden="true"></i>
                     </button>
-                    <p class="wallet-inline-notice">No INR balance available for withdrawal.</p>
+                    @if ($referralEarnings['has_locked_commission'])
+                        <p class="wallet-inline-notice">Your INR balance includes locked referral commission. Withdrawal unlocks at 500 USDT eligible sell volume.</p>
+                    @else
+                        <p class="wallet-inline-notice">No INR balance available for withdrawal.</p>
+                    @endif
                 @endif
             </div>
 
