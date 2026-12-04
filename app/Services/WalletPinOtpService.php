@@ -70,6 +70,8 @@ class WalletPinOtpService
 
     public function verify(User $user, string $purpose, string $code): void
     {
+        $this->assertPurposeAllowed($user, $purpose);
+
         $key = 'wallet-pin-otp:verify:'.$user->id;
         if (RateLimiter::tooManyAttempts($key, 10)) {
             throw ValidationException::withMessages([

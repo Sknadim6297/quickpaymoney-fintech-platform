@@ -8,7 +8,9 @@ use App\Models\Deposit;
 use App\Models\InrLedgerEntry;
 use App\Models\ReferralCommission;
 use App\Models\ReferralCommissionLevel;
+use App\Models\ReferralMemberSellProgress;
 use App\Models\ReferralQualification;
+use App\Models\ReferralSellAccrual;
 use App\Models\ExchangeRequest;
 use App\Models\User;
 use App\Support\Decimal;
@@ -22,6 +24,8 @@ class ReferralCommissionService
     public const QUALIFICATION_THRESHOLD_USDT = '500.00000000';
     public const REFERRAL_EARNING_THRESHOLD_USDT = '50.00000000';
     public const REFERRAL_WITHDRAWAL_THRESHOLD_USDT = '500.00000000';
+    public const REFERRAL_V2_EARNING_THRESHOLD_USDT = '100.00000000';
+    public const REFERRAL_V2_POLICY_VERSION = 'v2-proportional-sell';
 
     public function activeBaseRate(): ?string
     {
@@ -138,6 +142,139 @@ class ReferralCommissionService
             return;
         }
 
+        if ((bool) config('referral.commission_v2_enabled', false)) {
+            $this->processV2CompletedSell($exchange);
+        } else {
+            $this->processLegacyCompletedSellUnlock($exchange);
+        }
+    }
+
+    private function processV2CompletedSell(ExchangeRequest $exchange): void
+    {
+        $lockedExchange = ExchangeRequest::query()
+            ->completedSell()
+            ->whereKey($exchange->id)
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        $qualifiedUser = User::query()->whereKey($lockedExchange->user_id)->lockForUpdate()->firstOrFail();
+        if ($qualifiedUser->referred_by_user_id === null) {
+            return;
+        }
+
+        $progress = ReferralMemberSellProgress::query()
+            ->where('qualified_user_id', $qualifiedUser->id)
+            ->lockForUpdate()
+            ->first();
+
+        if ($progress === null) {
+            $progress = ReferralMemberSellProgress::query()->create([
+                'qualified_user_id' => $qualifiedUser->id,
+                'cumulative_eligible_sell_usdt' => '0.00000000',
+                'earning_threshold_usdt' => self::REFERRAL_V2_EARNING_THRESHOLD_USDT,
+                'entitled_inr_by_level' => [],
+                'withdrawal_threshold_usdt' => self::REFERRAL_WITHDRAWAL_THRESHOLD_USDT,
+            ]);
+            $progress = ReferralMemberSellProgress::query()->whereKey($progress->id)->lockForUpdate()->firstOrFail();
+        }
+
+        $sellVolume = (string) $lockedExchange->usdt_amount;
+        $cumulative = Decimal::add((string) $progress->cumulative_eligible_sell_usdt, $sellVolume, 8);
+
+        if ($progress->qualified_at === null
+            && Decimal::compare($cumulative, self::REFERRAL_V2_EARNING_THRESHOLD_USDT, 8) >= 0) {
+            $progress->qualified_at = $lockedExchange->completed_at;
+        }
+
+        $progress->cumulative_eligible_sell_usdt = $cumulative;
+
+        $entitledByLevel = is_array($progress->entitled_inr_by_level)
+            ? $progress->entitled_inr_by_level
+            : [];
+
+        $levels = ReferralCommissionLevel::query()->orderBy('level')->lockForUpdate()->get()->keyBy('level');
+        $visited = [(int) $qualifiedUser->id => true];
+        $uplineId = $qualifiedUser->referred_by_user_id;
+
+        for ($levelNumber = 1; $levelNumber <= 3 && $uplineId !== null; $levelNumber++) {
+            $uplineId = (int) $uplineId;
+            if (isset($visited[$uplineId])) {
+                break;
+            }
+            $visited[$uplineId] = true;
+
+            $beneficiary = User::query()->whereKey($uplineId)->lockForUpdate()->first();
+            if ($beneficiary === null) {
+                break;
+            }
+
+            $level = $levels->get($levelNumber);
+            if ($level?->is_active
+                && $beneficiary->role === 'user'
+                && $beneficiary->account_status === 'active'
+                && Decimal::compare($cumulative, self::REFERRAL_V2_EARNING_THRESHOLD_USDT, 8) >= 0) {
+                $configuredAmount = (string) $level->amount;
+                $perUsdt = Decimal::divideToScale($configuredAmount, '1000.00000000', 2, 8, 8);
+                $newEntitlement = Decimal::multiplyToCents($cumulative, $perUsdt);
+                $previousEntitlement = (string) ($entitledByLevel[(string) $levelNumber] ?? '0.00');
+                $incremental = Decimal::compare($newEntitlement, $previousEntitlement, 2) > 0
+                    ? Decimal::subtract($newEntitlement, $previousEntitlement, 2)
+                    : '0.00';
+
+                if (Decimal::compare($incremental, '0.00', 2) > 0) {
+                    $this->createV2LockedAccrual(
+                        $progress,
+                        $lockedExchange,
+                        $beneficiary,
+                        $qualifiedUser,
+                        $level,
+                        $cumulative,
+                        $sellVolume,
+                        $configuredAmount,
+                        $perUsdt,
+                        $incremental,
+                    );
+                }
+
+                $entitledByLevel[(string) $levelNumber] = $newEntitlement;
+            }
+
+            $uplineId = $beneficiary->referred_by_user_id;
+        }
+
+        $progress->entitled_inr_by_level = $entitledByLevel;
+        $progress->save();
+
+        if (Decimal::compare($cumulative, self::REFERRAL_WITHDRAWAL_THRESHOLD_USDT, 8) >= 0) {
+            $v2Qualification = ReferralQualification::query()
+                ->where('qualified_user_id', $qualifiedUser->id)
+                ->where('policy_version', self::REFERRAL_V2_POLICY_VERSION)
+                ->lockForUpdate()
+                ->first();
+            if ($v2Qualification !== null
+                && $v2Qualification->qualifying_deposit_id === null) {
+                if ($v2Qualification->unlocked_at === null) {
+                    $this->unlockCommissions(
+                        $qualifiedUser,
+                        $v2Qualification,
+                        (int) $lockedExchange->id,
+                        $lockedExchange->completed_at,
+                    );
+                } else {
+                    $this->creditV2LockedCommissions(
+                        $v2Qualification,
+                        (int) $lockedExchange->id,
+                        $lockedExchange->completed_at,
+                    );
+                }
+            }
+        }
+
+        $this->processLegacyCompletedSellUnlock($lockedExchange);
+    }
+
+    private function processLegacyCompletedSellUnlock(ExchangeRequest $exchange): void
+    {
         $qualifiedUser = User::query()
             ->whereKey($exchange->user_id)
             ->lockForUpdate()
@@ -145,6 +282,7 @@ class ReferralCommissionService
         $qualification = ReferralQualification::query()
             ->where('qualified_user_id', $qualifiedUser->id)
             ->whereNotNull('qualifying_deposit_id')
+            ->where('policy_version', '!=', self::REFERRAL_V2_POLICY_VERSION)
             ->lockForUpdate()
             ->first();
         if ($qualification === null || $qualification->unlocked_at !== null) {
@@ -164,20 +302,18 @@ class ReferralCommissionService
         foreach ($sales as $completedSell) {
             $cumulative = Decimal::add($cumulative, (string) $completedSell->usdt_amount, 8);
             if (Decimal::compare($cumulative, self::REFERRAL_WITHDRAWAL_THRESHOLD_USDT, 8) >= 0) {
-                $triggeringExchangeId = (int) $completedSell->id;
-                $qualifiedAt = $completedSell->completed_at;
-                break;
+                $this->unlockCommissions($qualifiedUser, $qualification, (int) $completedSell->id, $completedSell->completed_at);
+                return;
             }
         }
-
-        if (! isset($triggeringExchangeId, $qualifiedAt)) {
-            return;
-        }
-        $this->unlockCommissions($qualifiedUser, $qualification, $triggeringExchangeId, $qualifiedAt);
     }
 
     public function processApprovedDeposit(Deposit $deposit): void
     {
+        if ((bool) config('referral.commission_v2_enabled', false)) {
+            return;
+        }
+
         if (DB::transactionLevel() === 0) {
             throw new LogicException('Referral earning must run inside the deposit approval transaction.');
         }
@@ -193,7 +329,7 @@ class ReferralCommissionService
         if ($qualifiedUser->referred_by_user_id === null) {
             return;
         }
-        if (ReferralQualification::query()->where('qualified_user_id', $qualifiedUser->id)->lockForUpdate()->exists()) {
+        if (ReferralQualification::query()->where('qualified_user_id', $qualifiedUser->id)->where('policy_version', '!=', self::REFERRAL_V2_POLICY_VERSION)->lockForUpdate()->exists()) {
             return;
         }
 
@@ -227,6 +363,7 @@ class ReferralCommissionService
 
         $qualification = ReferralQualification::query()->create([
             'qualified_user_id' => $qualifiedUser->id,
+            'policy_version' => 'legacy-deposit',
             'qualifying_deposit_id' => $triggeringDepositId,
             'cumulative_usdt_equivalent' => $cumulative,
             'threshold_usdt' => self::REFERRAL_EARNING_THRESHOLD_USDT,
@@ -322,6 +459,89 @@ class ReferralCommissionService
         ]);
     }
 
+    private function createV2LockedAccrual(
+        ReferralMemberSellProgress $progress,
+        ExchangeRequest $exchange,
+        User $beneficiary,
+        User $qualifiedUser,
+        ReferralCommissionLevel $level,
+        string $cumulative,
+        string $eligibleSell,
+        string $configuredAmount,
+        string $perUsdt,
+        string $incremental,
+    ): void {
+        $accrualExists = ReferralSellAccrual::query()
+            ->where('triggering_exchange_request_id', $exchange->id)
+            ->where('qualified_user_id', $qualifiedUser->id)
+            ->where('beneficiary_user_id', $beneficiary->id)
+            ->where('level', $level->level)
+            ->exists();
+        if ($accrualExists) {
+            return;
+        }
+
+        $qualification = ReferralQualification::query()
+            ->where('qualified_user_id', $qualifiedUser->id)
+            ->where('policy_version', self::REFERRAL_V2_POLICY_VERSION)
+            ->lockForUpdate()
+            ->first();
+        if ($qualification === null) {
+            $qualification = ReferralQualification::query()->create([
+                'qualified_user_id' => $qualifiedUser->id,
+                'policy_version' => self::REFERRAL_V2_POLICY_VERSION,
+                'qualifying_exchange_request_id' => $exchange->id,
+                'cumulative_usdt_equivalent' => Decimal::compare($cumulative, self::REFERRAL_V2_EARNING_THRESHOLD_USDT, 8) >= 0
+                    ? $cumulative
+                    : self::REFERRAL_V2_EARNING_THRESHOLD_USDT,
+                'threshold_usdt' => self::REFERRAL_V2_EARNING_THRESHOLD_USDT,
+                'earning_threshold_usdt' => self::REFERRAL_V2_EARNING_THRESHOLD_USDT,
+                'withdrawal_threshold_usdt' => self::REFERRAL_WITHDRAWAL_THRESHOLD_USDT,
+                'qualified_at' => $exchange->completed_at,
+            ]);
+        }
+
+        $commission = ReferralCommission::query()->create([
+            'referral_qualification_id' => $qualification->id,
+            'referral_commission_level_id' => $level->id,
+            'beneficiary_user_id' => $beneficiary->id,
+            'qualified_user_id' => $qualifiedUser->id,
+            'level' => $level->level,
+            'amount' => $incremental,
+            'configuration_snapshot' => [
+                'policy_version' => self::REFERRAL_V2_POLICY_VERSION,
+                'level' => $level->level,
+                'amount_per_1000_usdt' => $configuredAmount,
+                'rate_per_usdt' => $perUsdt,
+                'active' => $level->is_active,
+                'updated_at' => $level->updated_at?->toISOString(),
+            ],
+            'policy_version' => self::REFERRAL_V2_POLICY_VERSION,
+            'eligible_sell_usdt' => $eligibleSell,
+            'cumulative_eligible_sell_usdt' => $cumulative,
+            'configured_amount_per_1000_usdt' => $configuredAmount,
+            'configured_rate_per_usdt' => $perUsdt,
+            'triggering_exchange_request_id' => $exchange->id,
+            'status' => 'locked',
+            'qualified_at' => $exchange->completed_at,
+            'locked_at' => now(),
+        ]);
+
+        ReferralSellAccrual::query()->create([
+            'triggering_exchange_request_id' => $exchange->id,
+            'qualified_user_id' => $qualifiedUser->id,
+            'beneficiary_user_id' => $beneficiary->id,
+            'level' => $level->level,
+            'referral_commission_id' => $commission->id,
+            'eligible_sell_usdt' => $eligibleSell,
+            'cumulative_sell_usdt' => $cumulative,
+            'configured_amount_per_1000_usdt' => $configuredAmount,
+            'configured_rate_per_usdt' => $perUsdt,
+            'incremental_amount_inr' => $incremental,
+            'policy_version' => self::REFERRAL_V2_POLICY_VERSION,
+        ]);
+    }
+
     private function unlockIfWithdrawalThresholdAlreadyReached(
         User $qualifiedUser,
         ReferralQualification $qualification,
@@ -372,6 +592,49 @@ class ReferralCommissionService
         return $whole.'.'.str_pad(substr($fraction, 0, $scale), $scale, '0');
     }
 
+    private function creditV2LockedCommissions(
+        ReferralQualification $qualification,
+        int $triggeringExchangeId,
+        CarbonInterface $creditedAt,
+    ): void {
+        $commissions = ReferralCommission::query()
+            ->where('referral_qualification_id', $qualification->id)
+            ->where('policy_version', self::REFERRAL_V2_POLICY_VERSION)
+            ->where('status', 'locked')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($commissions as $commission) {
+            if ($commission->ledger_entry_id !== null) {
+                continue;
+            }
+
+            $beneficiary = User::query()->whereKey($commission->beneficiary_user_id)->lockForUpdate()->firstOrFail();
+            $amount = (string) $commission->amount;
+
+            $ledgerEntry = InrLedgerEntry::query()->create([
+                'user_id' => $beneficiary->id,
+                'actor_user_id' => null,
+                'source_type' => 'referral_commission',
+                'source_id' => $commission->id,
+                'entry_type' => 'credit',
+                'amount' => $amount,
+            ]);
+
+            $beneficiary->forceFill([
+                'inr_balance' => Decimal::add((string) $beneficiary->inr_balance, $amount, 2),
+            ])->save();
+
+            $commission->forceFill([
+                'ledger_entry_id' => $ledgerEntry->id,
+                'triggering_exchange_request_id' => $commission->triggering_exchange_request_id,
+                'status' => 'credited',
+                'credited_at' => $creditedAt,
+                'unlocked_at' => $creditedAt,
+            ])->save();
+        }
+    }
+
     private function unlockCommissions(
         User $qualifiedUser,
         ReferralQualification $qualification,
@@ -420,7 +683,7 @@ class ReferralCommissionService
 
             $commission->forceFill([
                 'ledger_entry_id' => $ledgerEntry->id,
-                'triggering_exchange_request_id' => $triggeringExchangeId,
+                'triggering_exchange_request_id' => $commission->triggering_exchange_request_id ?? $triggeringExchangeId,
                 'status' => 'credited',
                 'credited_at' => $unlockedAt,
                 'unlocked_at' => $unlockedAt,

@@ -37,15 +37,18 @@
     </section>
 
     <section class="admin-panel admin-directory">
-        <div class="admin-panel-heading"><div><span class="admin-eyebrow">COMMISSION CONFIGURATION</span><h2>Referral commission settings</h2><p>Exactly three fixed levels are available. Deactivation preserves settings and existing financial history.</p></div></div>
+        <div class="admin-panel-heading"><div><span class="admin-eyebrow">COMMISSION CONFIGURATION</span><h2>Referral commission settings</h2><p>Amounts are INR commission per 1000 USDT of eligible completed sell volume. Deactivation preserves settings and existing financial history.</p></div></div>
         <div class="portal-table-wrap admin-table-wrap">
             <table class="portal-table admin-table">
-                <thead><tr><th scope="col">Level</th><th scope="col">Default</th><th scope="col">Commission amount</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+                <thead><tr><th scope="col">Level</th><th scope="col">Default / 1000 USDT</th><th scope="col">Configured INR / 1000 USDT</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
                 <tbody>
                     @foreach ($levels as $level)
                         <tr>
                             <td><strong>Level {{ $level->level }}</strong></td>
-                            <td>{{ \App\Support\Money::formatInr([1 => '1500.00', 2 => '1000.00', 3 => '500.00'][$level->level]) }}</td>
+                            <td>
+                                {{ \App\Support\Money::formatInr([1 => '1500.00', 2 => '1000.00', 3 => '500.00'][$level->level]) }} / 1000 USDT
+                                <small>{{ \App\Support\Money::formatInr([1 => '1.50', 2 => '1.00', 3 => '0.50'][$level->level]) }} / USDT</small>
+                            </td>
                             <td>
                                 <form class="admin-form" method="POST" action="{{ route('admin.referrals.levels.update', $level) }}">
                                     @csrf @method('PUT')

@@ -19,7 +19,7 @@ class ReferralReconcileCommand extends Command
         {--dry-run : Display proposed actions without modifying the database}
         {--apply : Explicitly apply proposed reconciliation actions}';
 
-    protected $description = 'Reconcile referral deposit earning and 500 USDT withdrawal unlocking';
+    protected $description = 'Read or reconcile referral earnings; V2 applies no historical financial writes';
 
     public function handle(ReferralCommissionService $referralCommissions): int
     {
@@ -33,6 +33,10 @@ class ReferralReconcileCommand extends Command
         }
         if ($apply && $dryRun) {
             $this->error('Use either --dry-run or --apply, not both.');
+            return self::FAILURE;
+        }
+        if ($apply && (bool) config('referral.commission_v2_enabled', false)) {
+            $this->error('Referral Commission V2 reconciliation is read-only. Historical sells cannot be applied automatically.');
             return self::FAILURE;
         }
         if (! $apply) {

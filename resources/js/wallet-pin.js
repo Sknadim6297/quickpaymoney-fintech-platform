@@ -60,6 +60,9 @@ document.querySelectorAll('[data-wallet-pin-modal]').forEach((modal) => {
             throw new Error(`Wallet PIN modal is missing its ${attribute} endpoint.`);
         }
     }
+    if (!modal.dataset.statusUrl) {
+        throw new Error('Wallet PIN modal is missing its status endpoint.');
+    }
     const modalPinGroups = [...modal.querySelectorAll('[data-pin-input-group]')];
     if (modalPinGroups.length !== 2 || modalPinGroups.some((group) => group.querySelectorAll('[data-pin-digit]').length !== 4)) {
         throw new Error('Wallet PIN modal requires two four-digit PIN input groups.');
@@ -175,6 +178,67 @@ document.querySelectorAll('[data-wallet-pin-modal]').forEach((modal) => {
             updatePinValue(group);
         });
         updateCountdown();
+    };
+    const updateConfiguration = (isConfigured) => {
+        modal.dataset.hasWalletPin = isConfigured ? 'true' : 'false';
+        document.querySelectorAll('[data-wallet-pin-open]').forEach((button) => {
+            button.dataset.walletPinPurpose = isConfigured ? 'wallet_password_change' : 'wallet_password_set';
+        });
+        document.querySelectorAll('[data-pin-status]').forEach((status) => {
+            status.textContent = isConfigured ? 'Active' : 'Not Set';
+        });
+        modal.querySelectorAll('[data-pin-reset]').forEach((button) => {
+            button.hidden = !isConfigured;
+        });
+        document.querySelectorAll('[data-pin-required-submit]').forEach((button) => {
+            button.disabled = !isConfigured;
+        });
+        document.querySelectorAll('[data-wallet-pin-entry]').forEach((field) => {
+            field.hidden = !isConfigured;
+        });
+    };
+    const refreshConfiguration = async () => {
+        const response = await fetch(modal.dataset.statusUrl, {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: {
+                Accept: 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        });
+        const result = await response.json();
+        const validPurposes = ['wallet_password_set', 'wallet_password_change', 'wallet_password_reset'];
+        if (
+            !response.ok
+            || typeof result.has_wallet_pin !== 'boolean'
+            || ![null, ...validPurposes].includes(result.pending_purpose)
+            || ![null, ...validPurposes].includes(result.verified_purpose)
+        ) {
+            throw new Error(result.message ?? 'Unable to refresh Wallet Transaction PIN status.');
+        }
+
+        updateConfiguration(result.has_wallet_pin);
+        pendingPurpose = result.pending_purpose;
+        verifiedPurpose = result.verified_purpose;
+        const currentPurpose = verifiedPurpose ?? pendingPurpose ?? purpose.value;
+        const refreshedPurpose = result.has_wallet_pin
+            ? (currentPurpose === 'wallet_password_reset' ? 'wallet_password_reset' : 'wallet_password_change')
+            : 'wallet_password_set';
+        setPurpose(refreshedPurpose);
+    };
+    let openingModal = false;
+    const openModal = async (opener) => {
+        if (openingModal) return;
+        openingModal = true;
+        modalOpener = opener;
+        try {
+            await refreshConfiguration();
+            instance.show();
+        } catch (exception) {
+            await notify(exception.message, 'error', opener);
+        } finally {
+            openingModal = false;
+        }
     };
     const post = async (url, values) => {
         const response = await fetch(url, {
@@ -362,12 +426,14 @@ document.querySelectorAll('[data-wallet-pin-modal]').forEach((modal) => {
                 wallet_transaction_pin: pin,
                 wallet_transaction_pin_confirmation: confirmation,
             });
+            if (result.has_wallet_pin !== true) {
+                throw new Error('Wallet Transaction PIN status could not be refreshed. Reload and try again.');
+            }
             verifiedPurpose = null;
             pendingPurpose = null;
-            const isConfigured = true;
-            document.querySelectorAll('[data-wallet-pin-entry]').forEach((field) => { field.hidden = false; });
-            document.querySelectorAll('[data-pin-required-submit]').forEach((button) => { button.disabled = false; });
-            document.querySelectorAll('[data-pin-status]').forEach((status) => { status.textContent = 'Active'; });
+            updateConfiguration(result.has_wallet_pin);
+            setPurpose('wallet_password_change');
+            const isConfigured = result.has_wallet_pin;
             modal.dispatchEvent(new CustomEvent('wallet-pin:saved', { bubbles: true, detail: { isConfigured } }));
             await hideModal();
             await notify(result.message, 'success', modalOpener);
@@ -399,14 +465,10 @@ document.querySelectorAll('[data-wallet-pin-modal]').forEach((modal) => {
     document.querySelectorAll('[data-wallet-pin-open]').forEach((button) => {
         button.addEventListener('click', (event) => {
             event.preventDefault();
-            setPurpose(verifiedPurpose ?? pendingPurpose ?? button.dataset.walletPinPurpose ?? purpose.value);
-            modalOpener = button;
-            instance.show();
+            openModal(button);
         });
     });
     if (modal.hasAttribute('data-auto-open')) {
-        setPurpose('wallet_password_set');
-        modalOpener = document.querySelector('[data-wallet-pin-open]');
-        instance.show();
+        openModal(document.querySelector('[data-wallet-pin-open]'));
     }
 });

@@ -39,7 +39,7 @@
                         <span class="referral-metric-icon"><i class="bi bi-patch-check" aria-hidden="true"></i></span>
                         <span>Qualified</span>
                         <strong>{{ number_format($qualifiedReferrals) }}</strong>
-                        <small>Reached the 50 USDT genuine deposit threshold</small>
+                        <small>Reached 100 USDT in individual eligible sell volume</small>
                     </article>
                     <article class="referral-metric referral-metric-pending">
                         <span class="referral-metric-icon"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span>
@@ -114,9 +114,9 @@
                     <div>
                         <span class="referral-eyebrow">MEMBER ACTIVITY</span>
                         <h2>Qualification progress</h2>
-                        <p>Completed USDT sells count toward the 500 USDT threshold. Older sells remain visible in history and are never credited retroactively.</p>
+                        <p>Each referred member must complete 100 USDT individually. Commission is proportional to cumulative eligible sell volume; the 500 USDT rule remains for existing unlock eligibility.</p>
                     </div>
-                    <span class="referral-threshold">Threshold · 500 USDT</span>
+                    <span class="referral-threshold">Earning · 100 USDT each</span>
                 </header>
                 @forelse ($referrals as $referral)
                     @php($progress = $referralProgress[$referral->id])

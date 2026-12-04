@@ -12,7 +12,7 @@
         ->first();
     $walletPinPurpose = $walletPinOtp?->purpose ?? $walletPinDefaultPurpose;
 @endphp
-<div class="modal fade wallet-pin-modal" id="walletTransactionPinModal" tabindex="-1" aria-labelledby="walletTransactionPinModalTitle" aria-hidden="true" data-wallet-pin-modal data-send-url="{{ route('wallet-pin.otp.send') }}" data-verify-url="{{ route('wallet-pin.otp.verify') }}" data-save-url="{{ route('wallet-pin.save') }}" data-pending-purpose="{{ $walletPinOtp && $walletPinOtp->verified_at === null ? $walletPinPurpose : '' }}" data-verified-purpose="{{ $walletPinOtp && $walletPinOtp->verified_at !== null ? $walletPinPurpose : '' }}" @if (($autoOpenWalletPin ?? false) && ! $user->hasWalletTransactionPin()) data-auto-open @endif>
+<div class="modal fade wallet-pin-modal" id="walletTransactionPinModal" tabindex="-1" aria-labelledby="walletTransactionPinModalTitle" aria-hidden="true" data-wallet-pin-modal data-status-url="{{ route('wallet-pin.status') }}" data-send-url="{{ route('wallet-pin.otp.send') }}" data-verify-url="{{ route('wallet-pin.otp.verify') }}" data-save-url="{{ route('wallet-pin.save') }}" data-has-wallet-pin="{{ $walletPinHasConfiguredPin ? 'true' : 'false' }}" data-pending-purpose="{{ $walletPinOtp && $walletPinOtp->verified_at === null ? $walletPinPurpose : '' }}" data-verified-purpose="{{ $walletPinOtp && $walletPinOtp->verified_at !== null ? $walletPinPurpose : '' }}" @if (($autoOpenWalletPin ?? false) && ! $user->hasWalletTransactionPin()) data-auto-open @endif>
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
@@ -26,9 +26,7 @@
                 <input type="hidden" value="{{ $walletPinPurpose }}" data-pin-purpose>
                 <section data-pin-step="send">
                     <button class="profile-save-button" type="button" data-pin-send>Send OTP</button>
-                    @if ($user->hasWalletTransactionPin())
-                        <button class="profile-clear-filter wallet-pin-reset-link" type="button" data-pin-reset>Forgot / Reset Transaction PIN</button>
-                    @endif
+                    <button class="profile-clear-filter wallet-pin-reset-link" type="button" data-pin-reset @unless ($walletPinHasConfiguredPin) hidden @endunless>Forgot / Reset Transaction PIN</button>
                 </section>
                 <section data-pin-step="verify" hidden>
                     <p class="wallet-pin-delivery" data-pin-delivery>Verification code sent to<br><strong>{{ $maskedEmail }}</strong></p>

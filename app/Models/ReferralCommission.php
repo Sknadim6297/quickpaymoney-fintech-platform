@@ -18,6 +18,11 @@ class ReferralCommission extends Model
         'level',
         'amount',
         'configuration_snapshot',
+        'policy_version',
+        'eligible_sell_usdt',
+        'cumulative_eligible_sell_usdt',
+        'configured_amount_per_1000_usdt',
+        'configured_rate_per_usdt',
         'triggering_withdrawal_id',
         'triggering_exchange_request_id',
         'triggering_deposit_id',
@@ -36,6 +41,10 @@ class ReferralCommission extends Model
             'level' => 'integer',
             'amount' => 'decimal:2',
             'configuration_snapshot' => 'array',
+            'eligible_sell_usdt' => 'decimal:8',
+            'cumulative_eligible_sell_usdt' => 'decimal:8',
+            'configured_amount_per_1000_usdt' => 'decimal:2',
+            'configured_rate_per_usdt' => 'decimal:8',
             'qualified_at' => 'datetime',
             'credited_at' => 'datetime',
             'locked_at' => 'datetime',
@@ -46,6 +55,14 @@ class ReferralCommission extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (self $commission): void {
+            if ($commission->policy_version === null) {
+                $commission->policy_version = $commission->triggering_deposit_id !== null
+                    ? 'legacy-deposit'
+                    : ($commission->triggering_exchange_request_id !== null ? 'legacy-sell' : 'legacy');
+            }
+        });
+
         static::updating(function (self $commission): void {
             foreach ([
                 'referral_qualification_id',
@@ -55,6 +72,11 @@ class ReferralCommission extends Model
                 'level',
                 'amount',
                 'configuration_snapshot',
+                'policy_version',
+                'eligible_sell_usdt',
+                'cumulative_eligible_sell_usdt',
+                'configured_amount_per_1000_usdt',
+                'configured_rate_per_usdt',
                 'triggering_withdrawal_id',
                 'triggering_deposit_id',
                 'qualified_at',

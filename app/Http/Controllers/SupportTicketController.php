@@ -60,7 +60,7 @@ class SupportTicketController extends Controller
                 'subject' => trim($validated['subject']),
                 'category' => $validated['category'],
                 'status' => 'open',
-                'priority' => $validated['priority'] ?? 'normal',
+                'priority' => $customer ? ($validated['priority'] ?? 'normal') : 'normal',
             ]);
 
             $ticket->messages()->create([

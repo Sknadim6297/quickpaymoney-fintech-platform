@@ -21,7 +21,7 @@
             <a class="profile-back-link" href="{{ route('profile.referrals') }}"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back to Referrals</a>
 
             <section class="profile-content-card">
-                <div class="profile-content-heading"><span class="profile-content-icon"><i class="bi bi-clock-history" aria-hidden="true"></i></span><div><h2>Referral Commission Progress</h2><p>Earning requires 50 USDT in genuine approved deposits. Withdrawal unlock requires 500 USDT in eligible completed sells.</p></div></div>
+                <div class="profile-content-heading"><span class="profile-content-icon"><i class="bi bi-clock-history" aria-hidden="true"></i></span><div><h2>Referral Commission Progress</h2><p>Earning requires 100 USDT in genuine completed sells from each referred member. Withdrawal unlock preserves the 500 USDT eligible sell progress rule.</p></div></div>
                 @forelse ($referrals as $referral)
                     @php($progress = $referralProgress[$referral->id])
                     <article class="wallet-history-item">

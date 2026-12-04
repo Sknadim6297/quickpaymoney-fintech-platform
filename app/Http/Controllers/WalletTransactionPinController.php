@@ -6,6 +6,7 @@ use App\Exceptions\WalletOtpRateLimitException;
 use App\Mail\WalletTransactionPinChanged;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Models\WalletPinOtp;
 use App\Services\WalletPinOtpService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -25,6 +26,28 @@ class WalletTransactionPinController extends Controller
         $this->customer($request);
 
         return redirect()->route('profile');
+    }
+
+    public function status(Request $request): JsonResponse
+    {
+        $user = $this->customer($request);
+        $hasWalletPin = $user->hasWalletTransactionPin();
+        $allowedPurposes = $hasWalletPin
+            ? ['wallet_password_change', 'wallet_password_reset']
+            : ['wallet_password_set'];
+        $otp = WalletPinOtp::query()
+            ->where('user_id', $user->id)
+            ->whereIn('purpose', $allowedPurposes)
+            ->whereNull('consumed_at')
+            ->where('expires_at', '>', now())
+            ->latest('id')
+            ->first();
+
+        return response()->json([
+            'has_wallet_pin' => $hasWalletPin,
+            'pending_purpose' => $otp && $otp->verified_at === null ? $otp->purpose : null,
+            'verified_purpose' => $otp && $otp->verified_at !== null ? $otp->purpose : null,
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     public function sendOtp(Request $request, WalletPinOtpService $otps): JsonResponse
@@ -136,7 +159,10 @@ class WalletTransactionPinController extends Controller
             ]);
         }
 
-        return response()->json(['message' => 'Wallet Transaction PIN '.$this->successVerb($event).' successfully.']);
+        return response()->json([
+            'message' => 'Wallet Transaction PIN '.$this->successVerb($event).' successfully.',
+            'has_wallet_pin' => $user->fresh()->hasWalletTransactionPin(),
+        ]);
     }
 
     private function customer(Request $request): User

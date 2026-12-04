@@ -85,17 +85,34 @@ class ReferralCommissionSchemaTest extends TestCase
         $this->qualificationFor($customer, $withdrawal);
     }
 
-    public function test_commission_unique_constraints_prevent_duplicate_level_rewards(): void
+    public function test_recurring_commissions_are_separated_from_legacy_fixed_rewards(): void
     {
         $customer = User::factory()->create();
         $beneficiary = User::factory()->create();
         $withdrawal = $this->withdrawalFor($customer);
         $qualification = $this->qualificationFor($customer, $withdrawal);
 
-        $this->commissionFor($qualification, $customer, $beneficiary, $withdrawal);
+        $first = $this->commissionFor($qualification, $customer, $beneficiary, $withdrawal);
+        $second = ReferralCommission::query()->create([
+            'referral_qualification_id' => $qualification->id,
+            'referral_commission_level_id' => $first->referral_commission_level_id,
+            'beneficiary_user_id' => $beneficiary->id,
+            'qualified_user_id' => $customer->id,
+            'level' => 1,
+            'amount' => '150.00',
+            'configuration_snapshot' => ['policy_version' => 'v2-proportional-sell'],
+            'policy_version' => 'v2-proportional-sell',
+            'eligible_sell_usdt' => '100.00000000',
+            'cumulative_eligible_sell_usdt' => '100.00000000',
+            'configured_amount_per_1000_usdt' => '1500.00',
+            'configured_rate_per_usdt' => '1.50000000',
+            'status' => 'locked',
+            'qualified_at' => now(),
+        ]);
 
-        $this->expectException(QueryException::class);
-        $this->commissionFor($qualification, $customer, $beneficiary, $withdrawal);
+        $this->assertNotSame($first->id, $second->id);
+        $this->assertSame('legacy', $first->policy_version);
+        $this->assertSame('v2-proportional-sell', $second->policy_version);
     }
 
     public function test_commission_and_level_records_cannot_be_deleted_through_models(): void

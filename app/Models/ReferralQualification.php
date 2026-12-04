@@ -11,6 +11,7 @@ class ReferralQualification extends Model
 {
     protected $fillable = [
         'qualified_user_id',
+        'policy_version',
         'qualifying_withdrawal_id',
         'qualifying_exchange_request_id',
         'qualifying_deposit_id',
@@ -37,9 +38,18 @@ class ReferralQualification extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (self $qualification): void {
+            if ($qualification->policy_version === null) {
+                $qualification->policy_version = $qualification->qualifying_deposit_id !== null
+                    ? 'legacy-deposit'
+                    : ($qualification->qualifying_exchange_request_id !== null ? 'legacy-sell' : 'legacy');
+            }
+        });
+
         static::updating(function (self $qualification): void {
             foreach ([
                 'qualified_user_id',
+                'policy_version',
                 'qualifying_withdrawal_id',
                 'qualifying_exchange_request_id',
                 'qualifying_deposit_id',

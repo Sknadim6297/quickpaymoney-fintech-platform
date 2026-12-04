@@ -47,7 +47,7 @@
                     <article class="referral-metric">
                         <span>Genuine approved deposits</span>
                         <strong>{{ \App\Support\Money::formatUsdt($earningDepositTotal) }} USDT</strong>
-                        <small>{{ $earningRemaining === '0.00000000' ? '50 USDT earning requirement qualified' : \App\Support\Money::formatUsdt($earningRemaining).' USDT remaining to qualify' }}</small>
+                        <small>{{ $eligibleSellVolume ? (\App\Support\Decimal::compare($eligibleSellVolume, '100.00000000', 8) >= 0 ? '100 USDT sell qualification reached' : \App\Support\Money::formatUsdt(\App\Support\Decimal::subtract('100.00000000', $eligibleSellVolume, 8)).' USDT sell volume remaining') : '100 USDT sell volume remaining' }}</small>
                     </article>
                     <article class="referral-metric">
                         <span>Latest completed sell</span>
@@ -58,10 +58,10 @@
 
                 <section class="referral-member-progress" aria-label="Qualification progress">
                     <div class="referral-progress-values">
-                        <div><span>Deposit earning qualification</span><strong>{{ \App\Support\Money::formatUsdt($earningDepositTotal) }} / 50 USDT</strong></div>
-                        <div><span>Deposit remaining</span><strong>{{ \App\Support\Money::formatUsdt($earningRemaining) }} USDT</strong></div>
+                        <div><span>Sell earning qualification</span><strong>{{ \App\Support\Money::formatUsdt($eligibleSellVolume) }} / 100 USDT</strong></div>
+                        <div><span>Sell volume remaining</span><strong>{{ \App\Support\Money::formatUsdt(\App\Support\Decimal::compare($eligibleSellVolume, '100.00000000', 8) >= 0 ? '0.00000000' : \App\Support\Decimal::subtract('100.00000000', $eligibleSellVolume, 8)) }} USDT</strong></div>
                     </div>
-                    <progress class="referral-progress-bar" max="50" value="{{ \App\Support\Decimal::compare($earningDepositTotal, '50.00000000', 8) >= 0 ? '50' : $earningDepositTotal }}" aria-label="Deposit earning qualification">{{ $earningDepositTotal }} / 50 USDT</progress>
+                    <progress class="referral-progress-bar" max="100" value="{{ \App\Support\Decimal::compare($eligibleSellVolume, '100.00000000', 8) >= 0 ? '100' : $eligibleSellVolume }}" aria-label="Sell earning qualification">{{ $eligibleSellVolume }} / 100 USDT</progress>
                     @if ($legacyWithdrawalQualification)
                         <p class="referral-progress-note">This member qualified under the previous completed-withdrawal rule. That historical qualification and its commissions are preserved; no sell history has been credited retroactively.</p>
                     @else

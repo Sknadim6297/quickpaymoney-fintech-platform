@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Mail\WalletTransactionPinChanged;
 use App\Mail\WalletTransactionPinOtp;
+use App\Models\BalanceLedgerEntry;
+use App\Models\ExchangeRequest;
 use App\Models\User;
 use App\Models\WalletPinOtp;
 use App\Services\WalletTransactionPinService;
@@ -71,7 +73,9 @@ class WalletTransactionPinTest extends TestCase
             'purpose' => 'wallet_password_set',
             'wallet_transaction_pin' => '1234',
             'wallet_transaction_pin_confirmation' => '1234',
-        ])->assertOk()->assertJsonPath('message', 'Wallet Transaction PIN set successfully.');
+        ])->assertOk()
+            ->assertJsonPath('message', 'Wallet Transaction PIN set successfully.')
+            ->assertJsonPath('has_wallet_pin', true);
 
         $user->refresh();
         $this->assertTrue($user->hasWalletTransactionPin());
@@ -83,6 +87,114 @@ class WalletTransactionPinTest extends TestCase
         $this->actingAs($user, 'web')
             ->get(route('profile'))
             ->assertSee('Active');
+    }
+
+    public function test_wallet_pin_status_is_refreshed_from_the_persisted_configuration(): void
+    {
+        Mail::fake();
+        $user = User::factory()->create();
+
+        $this->actingAs($user, 'web')
+            ->getJson(route('wallet-pin.status'))
+            ->assertOk()
+            ->assertJsonPath('has_wallet_pin', false)
+            ->assertJsonPath('pending_purpose', null)
+            ->assertJsonPath('verified_purpose', null);
+
+        $this->postJson(route('wallet-pin.otp.send'), ['purpose' => 'wallet_password_set'])->assertOk();
+        $code = $this->latestOtpCode();
+        $this->getJson(route('wallet-pin.status'))
+            ->assertOk()
+            ->assertJsonPath('has_wallet_pin', false)
+            ->assertJsonPath('pending_purpose', 'wallet_password_set')
+            ->assertJsonPath('verified_purpose', null);
+
+        $this->postJson(route('wallet-pin.otp.verify'), [
+            'purpose' => 'wallet_password_set',
+            'code' => $code,
+        ])->assertOk();
+        $this->getJson(route('wallet-pin.status'))
+            ->assertOk()
+            ->assertJsonPath('pending_purpose', null)
+            ->assertJsonPath('verified_purpose', 'wallet_password_set');
+
+        $user->forceFill(['wallet_transaction_password_hash' => Hash::make('1234')])->save();
+
+        $this->getJson(route('wallet-pin.status'))
+            ->assertOk()
+            ->assertJsonPath('has_wallet_pin', true)
+            ->assertJsonPath('pending_purpose', null)
+            ->assertJsonPath('verified_purpose', null);
+    }
+
+    public function test_a_newly_configured_pin_allows_a_sell_and_duplicate_submission_debits_once(): void
+    {
+        Mail::fake();
+        $this->seed(ExchangeRateSeeder::class);
+        $user = User::factory()->create(['balance' => '25.00000000']);
+        $this->actingAs($user, 'web');
+
+        $this->postJson(route('wallet-pin.otp.send'), ['purpose' => 'wallet_password_set'])->assertOk();
+        $code = $this->latestOtpCode();
+        $this->postJson(route('wallet-pin.otp.verify'), [
+            'purpose' => 'wallet_password_set',
+            'code' => $code,
+        ])->assertOk();
+        $this->postJson(route('wallet-pin.save'), [
+            'purpose' => 'wallet_password_set',
+            'wallet_transaction_pin' => '2468',
+            'wallet_transaction_pin_confirmation' => '2468',
+        ])->assertOk()->assertJsonPath('has_wallet_pin', true);
+
+        $submissionKey = (string) Str::uuid();
+        $quote = $this->post(route('exchange.requests.quote'), [
+            'submission_key' => $submissionKey,
+            'amount' => '25',
+        ])->assertOk();
+        preg_match('/name="quote_token" value="([^"]+)"/', $quote->getContent(), $matches);
+        $this->assertNotEmpty($matches[1] ?? null);
+        $payload = [
+            'submission_key' => $submissionKey,
+            'quote_token' => $matches[1],
+            'amount' => '25',
+            'wallet_transaction_pin' => '2468',
+        ];
+
+        $this->post(route('exchange.requests.store'), $payload)->assertRedirect();
+        $this->post(route('exchange.requests.store'), $payload)->assertRedirect();
+
+        $this->assertSame('0.00000000', $user->fresh()->balance);
+        $this->assertSame(1, ExchangeRequest::query()->where('user_id', $user->id)->count());
+        $this->assertSame(1, BalanceLedgerEntry::query()
+            ->where('user_id', $user->id)
+            ->where('entry_type', 'debit')
+            ->count());
+    }
+
+    public function test_invalid_wallet_pin_purpose_is_rejected_during_send_and_verification(): void
+    {
+        Mail::fake();
+        $user = User::factory()->create();
+        $this->actingAs($user, 'web');
+
+        $this->postJson(route('wallet-pin.otp.send'), ['purpose' => 'invalid-purpose'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('purpose');
+
+        $user->forceFill(['wallet_transaction_password_hash' => Hash::make('1234')])->save();
+        $this->postJson(route('wallet-pin.otp.send'), ['purpose' => 'wallet_password_set'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('purpose');
+
+        $this->postJson(route('wallet-pin.otp.send'), ['purpose' => 'wallet_password_change'])->assertOk();
+        $code = $this->latestOtpCode();
+        $user->forceFill(['wallet_transaction_password_hash' => null])->save();
+
+        $this->postJson(route('wallet-pin.otp.verify'), [
+            'purpose' => 'wallet_password_change',
+            'code' => $code,
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.purpose.0', 'This Wallet Transaction PIN action is no longer available. Refresh and try again.');
     }
 
     public function test_otp_is_user_and_purpose_bound_expires_and_can_only_be_used_once(): void
@@ -251,7 +363,7 @@ class WalletTransactionPinTest extends TestCase
             'purpose' => 'wallet_password_reset',
             'wallet_transaction_pin' => '5678',
             'wallet_transaction_pin_confirmation' => '5678',
-        ])->assertOk();
+        ])->assertOk()->assertJsonPath('message', 'Wallet Transaction PIN reset successfully.');
 
         $this->postJson(route('wallet-pin.otp.verify'), [
             'purpose' => 'wallet_password_reset',

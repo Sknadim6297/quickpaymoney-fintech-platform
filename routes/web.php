@@ -68,6 +68,7 @@ Route::middleware(['auth:web', 'auth.session', 'impersonation.readonly', 'member
         Route::get('/profile/referrals/{referral}', [AuthController::class, 'referralMember'])->whereNumber('referral')->name('profile.referrals.member');
         Route::get('/profile/password', [AuthController::class, 'showChangePassword'])->name('profile.password');
         Route::get('/profile/wallet-transaction-pin', [WalletTransactionPinController::class, 'show'])->name('profile.wallet-pin');
+        Route::get('/wallet-transaction-pin/status', [WalletTransactionPinController::class, 'status'])->name('wallet-pin.status');
         Route::post('/wallet-transaction-pin/otp', [WalletTransactionPinController::class, 'sendOtp'])->name('wallet-pin.otp.send');
         Route::post('/wallet-transaction-pin/otp/verify', [WalletTransactionPinController::class, 'verifyOtp'])->middleware('route.throttle:10,10')->name('wallet-pin.otp.verify');
         Route::post('/wallet-transaction-pin', [WalletTransactionPinController::class, 'save'])->middleware('route.throttle:5,10')->name('wallet-pin.save');
